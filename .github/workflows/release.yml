@@ -77,6 +77,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Re-running for an existing tag replaces the APK instead of failing.
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP/Mestolo-${{ steps.version.outputs.name }}.apk" --clobber
+            exit 0
+          fi
           gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/Mestolo-${{ steps.version.outputs.name }}.apk" \
             --title "Mestolo ${{ steps.version.outputs.name }}" \
             --generate-notes --latest

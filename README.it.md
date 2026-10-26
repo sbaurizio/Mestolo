@@ -44,6 +44,11 @@ e lo mette nelle **Releases**. Servono i quattro "secrets" descritti nel [README
 Conservale: gli aggiornamenti futuri devono essere firmati con la stessa chiave per installarsi sopra l'app
 senza perdere i dati. Non condividerle mai e non metterle su git (sono già escluse).
 
+## Riconoscimenti
+
+Creata e mantenuta da **sbaurizio**.
+Sviluppata con il supporto di Claude (Anthropic) come assistente di programmazione.
+
 ## Licenza
 
 Copyright (C) 2026 sbaurizio. Mestolo è software libero, distribuito con licenza

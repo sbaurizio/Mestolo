@@ -88,6 +88,11 @@ git push origin v1.0.0
 Keep both safe: future updates must be signed with the same key to install over the app without losing data.
 Never share them or put them in git (both are already ignored).
 
+## Credits
+
+Created and maintained by **sbaurizio**.
+Built with the help of Claude (Anthropic) as an AI coding assistant.
+
 ## License
 
 Copyright (C) 2026 sbaurizio
