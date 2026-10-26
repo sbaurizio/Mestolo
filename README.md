@@ -87,3 +87,12 @@ git push origin v1.0.0
 **Important:** the signing key is `tools/mestolo-release.jks` and its password is in `android/keystore.properties`.
 Keep both safe: future updates must be signed with the same key to install over the app without losing data.
 Never share them or put them in git (both are already ignored).
+
+## License
+
+Copyright (C) 2026 sbaurizio
+
+Mestolo is free software: you can redistribute it and/or modify it under the terms of the
+[GNU General Public License](LICENSE) as published by the Free Software Foundation, either version 3
+of the License, or (at your option) any later version. It is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; see the license for details.

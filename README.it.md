@@ -43,3 +43,9 @@ e lo mette nelle **Releases**. Servono i quattro "secrets" descritti nel [README
 **Importante:** la chiave di firma è `tools/mestolo-release.jks` e la password è in `android/keystore.properties`.
 Conservale: gli aggiornamenti futuri devono essere firmati con la stessa chiave per installarsi sopra l'app
 senza perdere i dati. Non condividerle mai e non metterle su git (sono già escluse).
+
+## Licenza
+
+Copyright (C) 2026 sbaurizio. Mestolo è software libero, distribuito con licenza
+[GNU GPL versione 3 o successiva](LICENSE): puoi usarlo, studiarlo, modificarlo e ridistribuirlo,
+a patto che anche le versioni modificate restino libere con la stessa licenza. Nessuna garanzia.

@@ -2,6 +2,8 @@
   "name": "mestolo",
   "version": "1.0.0",
   "private": true,
+  "license": "GPL-3.0-or-later",
+  "repository": "github:sbaurizio/Mestolo",
   "description": "Mestolo: a private recipe book app that keeps everything on the phone.",
   "type": "module",
   "scripts": {
