@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  toISODate, isISODate, greetingKey, dailyIndex, dailyOrder, buildBackup, sanitizeName, dishKey, safeUrl, linkHost,
+  toISODate, isISODate, greetingKey, greetingLines, dailyIndex, dailyOrder, buildBackup, sanitizeName, dishKey, safeUrl, linkHost,
   groupDishes, sortDishes, filterDishes, entriesByDate, monthGrid, cleanEntry, validateBackup,
   STRINGS, pickLang, tr, cookedLabel, formatDate, MAX_NAME,
 } from '../public/js/logic.js';
@@ -153,6 +153,14 @@ test('both languages have the same keys', () => {
   const it = Object.keys(STRINGS.it).sort();
   const en = Object.keys(STRINGS.en).sort();
   assert.deepEqual(en, it);
+});
+
+test('greeting uses the saved name, or none', () => {
+  assert.deepEqual(greetingLines('it', 9, 'Anna'), ['Buongiorno,', 'Anna']);
+  assert.deepEqual(greetingLines('en', 20, '  Anna  '), ['Good evening,', 'Anna']);
+  assert.deepEqual(greetingLines('it', 15, ''), ['Ciao!']);
+  assert.deepEqual(greetingLines('it', 15, undefined), ['Ciao!']);
+  assert.equal(greetingLines('it', 9, 'x'.repeat(100))[1].length, 40);
 });
 
 test('language choice and translations', () => {

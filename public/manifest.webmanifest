@@ -1,7 +1,7 @@
 {
   "name": "Mestolo",
   "short_name": "Mestolo",
-  "description": "Il ricettario personale di Anna. Tutto resta sul telefono.",
+  "description": "Il tuo ricettario personale. Tutto resta sul telefono.",
   "lang": "it",
   "start_url": "./",
   "scope": "./",

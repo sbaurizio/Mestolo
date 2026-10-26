@@ -1,4 +1,4 @@
-package it.roberta.mestolo;
+package app.mestolo;
 
 import android.os.Bundle;
 import com.getcapacitor.BridgeActivity;

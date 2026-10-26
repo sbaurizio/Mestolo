@@ -1,12 +1,11 @@
 import {
-  toISODate, parseISODate, greetingKey, dailyIndex, dailyOrder, sanitizeName, dishKey, safeUrl, linkHost,
+  toISODate, parseISODate, greetingLines, sanitizeOwnerName, MAX_OWNER_NAME, dailyIndex, dailyOrder, sanitizeName, dishKey, safeUrl, linkHost,
   groupDishes, sortDishes, filterDishes, entriesByDate, monthGrid, newId, cleanEntry, buildBackup,
   validateBackup, pickLang, tr, cookedLabel, formatDate, isISODate, MAX_PHOTOS_PER_ENTRY,
 } from './logic.js';
 import * as db from './db.js';
 import { processImage, readClipboardImage, blobToDataURL, dataURLToBlob } from './photos.js';
 
-const OWNER = 'Anna';
 const PANELS = ['home', 'calendar', 'book'];
 const MAX_BACKUP_BYTES = 200 * 1024 * 1024;
 
@@ -27,6 +26,7 @@ const state = {
   entries: [],
   langPref: 'auto',
   lang: 'it',
+  name: '',
   shuffle: 0,
   panel: 0,
   calYear: 0,
@@ -286,7 +286,7 @@ function renderHome() {
     ),
     h('div', { class: 'hello' },
       h('p', { class: 'eyebrow', text: formatDate(iso, state.lang, 'weekday') }),
-      h('h1', { class: 'h1', id: 'greeting' }, t('greet_' + greetingKey(now.getHours())) + ',', h('br'), OWNER),
+      h('h1', { class: 'h1', id: 'greeting' }, ...greetingLines(state.lang, now.getHours(), state.name).flatMap((line, i) => (i ? [h('br'), line] : [line]))),
     ),
   );
 
@@ -725,6 +725,9 @@ async function renderSettings() {
   themeSel.value = theme.pref();
   themeSel.addEventListener('change', () => theme.set(themeSel.value));
 
+  const nameIn = h('input', { id: 'f-owner', type: 'text', autocomplete: 'given-name', maxlength: MAX_OWNER_NAME, placeholder: t('namePlaceholder'), value: state.name });
+  nameIn.addEventListener('change', () => saveName(nameIn.value));
+
   const importIn = h('input', { type: 'file', accept: 'application/json,.json', class: 'sr-only', tabindex: '-1', 'aria-hidden': 'true' });
   importIn.addEventListener('change', () => importBackup(importIn.files[0]).finally(() => { importIn.value = ''; }));
 
@@ -739,6 +742,7 @@ async function renderSettings() {
       h('div', { class: 'settings' },
         h('div', { class: 'note' }, icon('lock', 16), h('span', { text: t('privacyText') })),
         h('p', { text: persisted ? t('storageSafe') : t('storageNotSafe') }),
+        h('div', { class: 'field' }, h('label', { for: 'f-owner', text: t('yourName') }), nameIn),
         h('div', { class: 'field' }, h('label', { for: 'f-theme', text: t('theme') }), themeSel),
         h('div', { class: 'field' }, h('label', { for: 'f-lang', text: t('language') }), sel),
         h('div', {},
@@ -764,7 +768,7 @@ async function exportBackup() {
     data = JSON.stringify(buildBackup(state.entries, photos));
     if (Native) {
       // In the Android app the file is written to the app's private cache and handed to the
-      // system share sheet, where Anna picks where to keep it (Files, Drive, ...).
+      // system share sheet, where the user picks where to keep it (Files, Drive, ...).
       const res = await Native.Filesystem.writeFile({ path: filename, data, directory: 'CACHE', encoding: 'utf8' });
       await Native.Share.share({ title: filename, files: [res.uri] });
       return;
@@ -811,15 +815,51 @@ function renderAll() {
   renderBook();
 }
 
+async function saveName(value) {
+  state.name = sanitizeOwnerName(value);
+  await db.setSetting('name', state.name);
+  renderHome();
+}
+
+// First launch only: ask for the name used in the greeting (it can be skipped).
+function openWelcome() {
+  const sheet = $('sheet-welcome');
+  const input = h('input', { id: 'f-welcome-name', type: 'text', autocomplete: 'given-name', maxlength: MAX_OWNER_NAME, placeholder: t('namePlaceholder') });
+  const form = h('form', { novalidate: true },
+    h('div', { class: 'form' },
+      h('p', { class: 'welcome-text', text: t('welcomeText') }),
+      h('div', { class: 'field' }, h('label', { for: 'f-welcome-name', text: t('yourName') }), input),
+    ),
+    h('div', { class: 'sheet-foot welcome-actions' },
+      h('button', { type: 'submit', class: 'primary-btn' }, icon('check', 20, 2.4), t('start')),
+      h('button', { type: 'button', class: 'outline-btn', onclick: () => { saveName(''); closeSheet(sheet); } }, t('skip')),
+    ),
+  );
+  form.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    saveName(input.value);
+    closeSheet(sheet);
+  });
+  sheet.replaceChildren(
+    h('div', { class: 'grab', 'aria-hidden': 'true' }, h('span')),
+    h('div', { class: 'sheet-head welcome-head' }, h('h2', { text: t('welcomeTitle') })),
+    h('div', { class: 'sheet-scroll' }, form),
+  );
+  sheet.showModal();
+}
+
 async function start() {
   state.langPref = await db.getSetting('lang', 'auto');
   applyLang();
+  const savedName = await db.getSetting('name', null);
+  state.name = savedName || '';
   state.entries = await db.getAllEntries();
   const now = new Date();
   state.calYear = now.getFullYear();
   state.calMonth = now.getMonth();
   state.calSel = today();
   renderAll();
+  if (savedName === null) openWelcome();
 
   const pager = $('pager');
   let raf = 0;

@@ -1,4 +1,4 @@
-package it.roberta.mestolo;
+package app.mestolo;
 
 import android.content.ClipData;
 import android.content.ClipboardManager;

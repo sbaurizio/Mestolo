@@ -2,8 +2,8 @@
 
 *[Leggi in italiano](README.it.md)*
 
-Anna's personal recipe book. Every day it suggests a dish she has already cooked, keeps a calendar of
-what she cooked and when, and collects every recipe with its link and photos.
+A personal recipe book. Every day it suggests a dish you have already cooked, keeps a calendar of
+what you cooked and when, and collects every recipe with its link and photos.
 Italian and English, light and dark theme.
 
 ## Privacy
@@ -17,7 +17,7 @@ Italian and English, light and dark theme.
 
 ## Features
 
-- **Home**: a greeting that follows the time of day ("Good morning / Hi / Good evening, Anna")
+- **Home**: a greeting that follows the time of day with your name ("Good morning / Hi / Good evening, Anna"), asked on first launch and changeable in *Private → Your name*,
   and today's idea, picked at random from the dishes already cooked. "Another" shows a different one.
 - **Calendar**: month view with a dot on every day something was cooked; tap a day to see what.
 - **Recipe book**: every dish ever cooked, with search and sorting (most cooked, recent, A–Z).
@@ -29,7 +29,8 @@ Italian and English, light and dark theme.
 
 ## Installing the APK on the phone
 
-1. Copy `dist/Mestolo.apk` to the phone (USB cable, Drive, or an email to yourself).
+1. On the phone, open this repository's **Releases** page and download `Mestolo-x.y.z.apk` from the latest release
+   (or copy a locally built `dist/Mestolo.apk` with a USB cable, Drive, or an email to yourself).
 2. Open it on the phone. Android asks to allow installs from that source: allow it just this once.
 3. Open **Mestolo** from the app drawer.
 
@@ -61,6 +62,27 @@ npm run android:sync
 then run `android\gradlew.bat assembleRelease` with `JAVA_HOME` and `ANDROID_HOME` pointing into `tools/`.
 If the project folder's path contains spaces, the Android tools may fail: run them from the
 Windows short (8.3) path of the folder, which you can print with `cmd /c for %I in (.) do @echo %~sI`.
+
+### Publishing a new version
+
+Pushing a tag like `v1.2.0` runs `.github/workflows/release.yml`: it tests the app, builds the signed APK
+and publishes it as a GitHub Release. The version shown in Android comes from the tag. The workflow needs four
+repository secrets (Settings → Secrets and variables → Actions):
+
+| Secret | Value |
+| --- | --- |
+| `ANDROID_KEYSTORE_BASE64` | the signing key file, base64-encoded |
+| `ANDROID_KEYSTORE_PASSWORD` | `storePassword` from `android/keystore.properties` |
+| `ANDROID_KEY_ALIAS` | `keyAlias` from `android/keystore.properties` |
+| `ANDROID_KEY_PASSWORD` | `keyPassword` from `android/keystore.properties` |
+
+```bash
+git tag v1.0.0
+```
+
+```bash
+git push origin v1.0.0
+```
 
 **Important:** the signing key is `tools/mestolo-release.jks` and its password is in `android/keystore.properties`.
 Keep both safe: future updates must be signed with the same key to install over the app without losing data.

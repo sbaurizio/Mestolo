@@ -2,8 +2,8 @@
 
 *[Read in English](README.md)*
 
-Il ricettario personale di Anna. Ogni giorno suggerisce un piatto già cucinato, tiene un calendario di
-cosa ha cucinato e quando, e raccoglie tutte le ricette con link e foto. In italiano e in inglese, tema chiaro e scuro.
+Un ricettario personale. Ogni giorno suggerisce un piatto già cucinato, tiene un calendario di
+cosa hai cucinato e quando, e raccoglie tutte le ricette con link e foto. In italiano e in inglese, tema chiaro e scuro.
 
 ## Privacy
 
@@ -16,7 +16,7 @@ cosa ha cucinato e quando, e raccoglie tutte le ricette con link e foto. In ital
 
 ## Funzioni
 
-- **Home**: saluto in base all'ora ("Buongiorno / Ciao / Buonasera Anna") e il consiglio del giorno,
+- **Home**: saluto in base all'ora con il tuo nome ("Buongiorno / Ciao / Buonasera Anna"), chiesto al primo avvio e modificabile in *Privato → Il tuo nome*, e il consiglio del giorno,
   scelto a caso tra i piatti già cucinati. "Un'altra" ne mostra uno diverso.
 - **Calendario**: vista del mese con un puntino nei giorni in cui hai cucinato; tocca un giorno per vedere cosa.
 - **Ricettario**: tutti i piatti fatti nel tempo, con ricerca e ordinamento (più fatti, recenti, A–Z).
@@ -28,13 +28,17 @@ cosa ha cucinato e quando, e raccoglie tutte le ricette con link e foto. In ital
 
 ## Installare l'APK sul telefono
 
-1. Copia `dist/Mestolo.apk` sul telefono (cavo USB, Drive o una email a te stesso).
+1. Dal telefono apri la pagina **Releases** di questo repository e scarica `Mestolo-x.y.z.apk` dall'ultima versione
+   (oppure copia sul telefono un `dist/Mestolo.apk` creato in locale, con cavo USB, Drive o una email a te stesso).
 2. Aprilo dal telefono. Android chiede di consentire l'installazione da quella fonte: consentila solo questa volta.
 3. Apri **Mestolo** dall'elenco delle app.
 
 ## Sviluppo
 
 Le istruzioni per sviluppatori (test, server locale, ricreare l'APK) sono nel [README in inglese](README.md#development).
+
+Per pubblicare una nuova versione basta creare e inviare un tag come `v1.2.0`: GitHub prova l'app, crea l'APK firmato
+e lo mette nelle **Releases**. Servono i quattro "secrets" descritti nel [README in inglese](README.md#publishing-a-new-version).
 
 **Importante:** la chiave di firma è `tools/mestolo-release.jks` e la password è in `android/keystore.properties`.
 Conservale: gli aggiornamenti futuri devono essere firmati con la stessa chiave per installarsi sopra l'app

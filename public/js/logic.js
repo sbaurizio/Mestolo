@@ -22,6 +22,12 @@ export function parseISODate(s) {
   return new Date(y, m - 1, d);
 }
 
+export const MAX_OWNER_NAME = 40;
+
+export function sanitizeOwnerName(s) {
+  return sanitizeName(s).slice(0, MAX_OWNER_NAME);
+}
+
 export function greetingKey(hour) {
   if (hour >= 5 && hour < 13) return 'morning';
   if (hour >= 13 && hour < 18) return 'afternoon';
@@ -277,6 +283,12 @@ export const STRINGS = {
     importFailed: 'Questo file non è un backup di Mestolo.',
     language: 'Lingua',
     langAuto: 'Automatica',
+    welcomeTitle: 'Ciao! Come ti chiami?',
+    welcomeText: 'Il nome serve solo per salutarti e resta su questo telefono. Puoi cambiarlo quando vuoi in Privato.',
+    yourName: 'Il tuo nome',
+    namePlaceholder: 'Es. Anna',
+    start: 'Inizia',
+    skip: 'Salta',
     theme: 'Tema',
     themeAuto: 'Automatico (come il telefono)',
     themeLight: 'Chiaro',
@@ -366,6 +378,12 @@ export const STRINGS = {
     importFailed: 'This file is not a Mestolo backup.',
     language: 'Language',
     langAuto: 'Automatic',
+    welcomeTitle: "Hi! What's your name?",
+    welcomeText: 'Your name is only used to greet you and stays on this phone. You can change it any time in Private.',
+    yourName: 'Your name',
+    namePlaceholder: 'E.g. Anna',
+    start: 'Start',
+    skip: 'Skip',
     theme: 'Theme',
     themeAuto: 'Automatic (same as phone)',
     themeLight: 'Light',
@@ -393,6 +411,13 @@ export function tr(lang, key, vars) {
   if (s === undefined) return key;
   if (vars && typeof s === 'string') s = s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
   return s;
+}
+
+// The Home heading: ["Buongiorno,", "Anna"] with a name, ["Buongiorno!"] without.
+export function greetingLines(lang, hour, name) {
+  const greet = tr(lang, 'greet_' + greetingKey(hour));
+  const who = sanitizeOwnerName(name || '');
+  return who ? [greet + ',', who] : [greet + '!'];
 }
 
 export function cookedLabel(lang, n) {

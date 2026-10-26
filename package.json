@@ -2,7 +2,7 @@
   "name": "mestolo",
   "version": "1.0.0",
   "private": true,
-  "description": "Il ricettario personale di Anna: una PWA privata che salva tutto solo sul telefono.",
+  "description": "Mestolo: a private recipe book app that keeps everything on the phone.",
   "type": "module",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
