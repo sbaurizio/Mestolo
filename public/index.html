@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self'; font-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#FFF8F5">
+<meta name="color-scheme" content="light dark">
+<script src="js/theme.js"></script>
+<title>Mestolo</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/app.css">
+<script src="js/vendor/capacitor.js"></script>
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <main id="pager" class="pager">
+    <section id="panel-home" class="panel" aria-labelledby="greeting"></section>
+    <section id="panel-calendar" class="panel" aria-labelledby="cal-title"></section>
+    <section id="panel-book" class="panel" aria-labelledby="book-title"></section>
+  </main>
+
+  <div class="dots" id="dots" aria-hidden="true"><span></span><span></span><span></span></div>
+
+  <div class="dock">
+    <nav id="nav" class="nav"></nav>
+    <button id="fab" class="fab" type="button"></button>
+  </div>
+
+  <dialog id="sheet-add" class="sheet"></dialog>
+  <dialog id="sheet-dish" class="sheet sheet-full"></dialog>
+  <dialog id="sheet-settings" class="sheet"></dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

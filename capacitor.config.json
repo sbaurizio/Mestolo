@@ -1,0 +1,10 @@
+{
+  "appId": "it.roberta.mestolo",
+  "appName": "Mestolo",
+  "webDir": "public",
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": false,
+    "webContentsDebuggingEnabled": false
+  }
+}

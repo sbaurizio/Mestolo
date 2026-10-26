@@ -1,0 +1,23 @@
+{
+  "name": "mestolo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Il ricettario personale di Anna: una PWA privata che salva tutto solo sul telefono.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "start": "python -m http.server 8080 --directory public",
+    "vendor": "node scripts/copy-vendor.mjs",
+    "android:sync": "node scripts/copy-vendor.mjs && npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.5.3",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/core": "8.5.3",
+    "@capacitor/filesystem": "8.1.5",
+    "@capacitor/share": "8.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.5.3"
+  }
+}
