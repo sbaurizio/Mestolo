@@ -39,5 +39,12 @@
 
     <!-- Permissions -->
 
+    <!-- Lets the app find the phone's camera app for "Scatta" (Android 11+ package visibility). -->
+    <queries>
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+    </queries>
+
     <!-- No INTERNET permission: the app cannot send data anywhere. Recipe links open in the phone browser. -->
 </manifest>

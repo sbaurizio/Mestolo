@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only the app's private cache can be shared (used for the backup file). -->
+<!--
+  Only two private app folders can be shared with other apps:
+  - cache: the backup file handed to the share sheet;
+  - Pictures (app-specific): where the camera app writes a photo taken with "Scatta".
+-->
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <cache-path name="my_cache_images" path="." />
+    <external-files-path name="camera_photos" path="Pictures/" />
 </paths>
