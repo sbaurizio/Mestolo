@@ -1,7 +1,8 @@
 // Local storage in IndexedDB. Nothing here ever leaves the device.
 
 const DB_NAME = 'mestolo';
-const DB_VERSION = 1;
+// v2 adds 'dishes': per-dish links and photos saved from the edit screen.
+const DB_VERSION = 2;
 let dbPromise = null;
 
 function open() {
@@ -13,6 +14,7 @@ function open() {
       if (!db.objectStoreNames.contains('entries')) db.createObjectStore('entries', { keyPath: 'id' });
       if (!db.objectStoreNames.contains('photos')) db.createObjectStore('photos', { keyPath: 'id' });
       if (!db.objectStoreNames.contains('settings')) db.createObjectStore('settings');
+      if (!db.objectStoreNames.contains('dishes')) db.createObjectStore('dishes', { keyPath: 'key' });
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -57,6 +59,25 @@ export async function deleteEntry(entry) {
   return done(tx);
 }
 
+export async function getAllDishMetas() {
+  const db = await open();
+  return result(db.transaction('dishes').objectStore('dishes').getAll());
+}
+
+// Applies an edit or a deletion in one transaction: changed entries, the dish meta,
+// photos to add and photos to delete.
+export async function saveDishChanges({ putEntries = [], deleteEntryIds = [], putMeta = null, deleteMetaKeys = [], addPhotos = [], deletePhotoIds = [] }) {
+  const db = await open();
+  const tx = db.transaction(['entries', 'photos', 'dishes'], 'readwrite');
+  for (const p of addPhotos) tx.objectStore('photos').put({ id: p.id, blob: p.blob });
+  for (const id of deletePhotoIds) tx.objectStore('photos').delete(id);
+  for (const e of putEntries) tx.objectStore('entries').put(e);
+  for (const id of deleteEntryIds) tx.objectStore('entries').delete(id);
+  for (const key of deleteMetaKeys) tx.objectStore('dishes').delete(key);
+  if (putMeta) tx.objectStore('dishes').put(putMeta);
+  return done(tx);
+}
+
 export async function getPhoto(id) {
   const db = await open();
   const rec = await result(db.transaction('photos').objectStore('photos').get(id));
@@ -68,11 +89,12 @@ export async function getAllPhotos() {
   return result(db.transaction('photos').objectStore('photos').getAll());
 }
 
-export async function importAll(entries, photos) {
+export async function importAll(entries, photos, metas = []) {
   const db = await open();
-  const tx = db.transaction(['entries', 'photos'], 'readwrite');
+  const tx = db.transaction(['entries', 'photos', 'dishes'], 'readwrite');
   for (const p of photos) tx.objectStore('photos').put(p);
   for (const e of entries) tx.objectStore('entries').put(e);
+  for (const m of metas) tx.objectStore('dishes').put(m);
   return done(tx);
 }
 

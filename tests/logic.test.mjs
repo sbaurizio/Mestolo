@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  toISODate, isISODate, greetingKey, greetingLines, dailyIndex, dailyOrder, buildBackup, sanitizeName, dishKey, safeUrl, linkHost,
+  toISODate, isISODate, greetingKey, greetingLines, cleanDishMeta, dailyIndex, dailyOrder, buildBackup, sanitizeName, dishKey, safeUrl, linkHost,
   groupDishes, sortDishes, filterDishes, entriesByDate, monthGrid, cleanEntry, validateBackup,
   STRINGS, pickLang, tr, cookedLabel, formatDate, MAX_NAME,
 } from '../public/js/logic.js';
@@ -94,6 +94,25 @@ test('dishes are grouped, counted and keep the newest link', () => {
   assert.equal(carb.name, 'carbonara');
   assert.equal(carb.link, 'https://example.com/carbonara');
   assert.deepEqual(dishes.find((d) => d.key.startsWith('pasta panna')).photoIds, ['bbbbbbbb']);
+});
+
+test('dish metas add links and photos, removing nothing from entries', () => {
+  const metas = [cleanDishMeta({ key: 'Carbonara', links: ['www.example.org/b', 'javascript:alert(1)', 'https://example.com/carbonara'], photoIds: ['eeeeeeee', 'bad'] })];
+  assert.deepEqual(metas[0].links, ['https://www.example.org/b', 'https://example.com/carbonara']);
+  const carb = groupDishes(SAMPLE, metas).find((d) => d.key === 'carbonara');
+  assert.deepEqual(carb.links, ['https://www.example.org/b', 'https://example.com/carbonara']);
+  assert.equal(carb.link, 'https://www.example.org/b');
+  assert.deepEqual(carb.photoIds, ['eeeeeeee']);
+  assert.equal(groupDishes(SAMPLE, [cleanDishMeta({ key: 'sushi', links: ['https://x.com'] })]).length, 4);
+  assert.equal(cleanDishMeta({ key: '' }), null);
+});
+
+test('backups keep dish metas, and old backups without them still load', () => {
+  const photos = { eeeeeeee: 'data:image/jpeg;base64,AAAA' };
+  const metas = [{ key: 'carbonara', links: ['https://example.org/b'], photoIds: ['eeeeeeee', 'ffffffff'] }];
+  const back = validateBackup(JSON.parse(JSON.stringify(buildBackup(SAMPLE, photos, new Date(0), metas))));
+  assert.deepEqual(back.dishes, [{ key: 'carbonara', links: ['https://example.org/b'], photoIds: ['eeeeeeee'] }]);
+  assert.deepEqual(validateBackup({ app: 'mestolo', version: 1, entries: [] }).dishes, []);
 });
 
 test('sorting and search', () => {

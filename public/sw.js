@@ -1,5 +1,5 @@
 // Offline support for the web version: the app shell is cached, nothing else is fetched.
-const CACHE = 'mestolo-v6';
+const CACHE = 'mestolo-v7';
 const SHELL = [
   './',
   'index.html',

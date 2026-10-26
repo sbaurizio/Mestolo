@@ -1,7 +1,8 @@
 import {
   toISODate, parseISODate, greetingLines, sanitizeOwnerName, MAX_OWNER_NAME, dailyIndex, dailyOrder, sanitizeName, dishKey, safeUrl, linkHost,
-  groupDishes, sortDishes, filterDishes, entriesByDate, monthGrid, newId, cleanEntry, buildBackup,
-  validateBackup, pickLang, tr, cookedLabel, formatDate, isISODate, MAX_PHOTOS_PER_ENTRY,
+  groupDishes, sortDishes, filterDishes, entriesByDate, monthGrid, newId, cleanEntry, cleanDishMeta, buildBackup,
+  validateBackup, pickLang, tr, cookedLabel, formatDate, isISODate, MAX_PHOTOS_PER_ENTRY, MAX_PHOTOS_PER_DISH,
+  MAX_LINKS_PER_DISH,
 } from './logic.js';
 import * as db from './db.js';
 import { processImage, readClipboardImage, blobToDataURL, dataURLToBlob } from './photos.js';
@@ -24,6 +25,7 @@ const Native = native
 
 const state = {
   entries: [],
+  metas: [],
   langPref: 'auto',
   lang: 'it',
   name: '',
@@ -34,7 +36,10 @@ const state = {
   calSel: '',
   sort: 'count',
   query: '',
+  // New photos picked in the add or edit sheet, before saving: { id, blob, url }.
   pending: [],
+  pendingLimit: MAX_PHOTOS_PER_ENTRY,
+  pendingBox: null,
   note: 'camera',
   addPreset: null,
 };
@@ -44,10 +49,12 @@ const $ = (id) => document.getElementById(id);
 const t = (key, vars) => tr(state.lang, key, vars);
 const today = () => toISODate(new Date());
 
-// Grouping is recomputed only when state.entries is replaced (it is never mutated in place).
-let dishCache = { src: null, list: [] };
+// Grouping is recomputed only when state.entries or state.metas is replaced (never mutated in place).
+let dishCache = { entries: null, metas: null, list: [] };
 function allDishes() {
-  if (dishCache.src !== state.entries) dishCache = { src: state.entries, list: groupDishes(state.entries) };
+  if (dishCache.entries !== state.entries || dishCache.metas !== state.metas) {
+    dishCache = { entries: state.entries, metas: state.metas, list: groupDishes(state.entries, state.metas) };
+  }
   return dishCache.list;
 }
 
@@ -92,6 +99,7 @@ const ICONS = {
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
   download: 'M12 4v11M7 10l5 5 5-5M5 20h14',
   upload: 'M12 20V9M7 14l5-5 5 5M5 4h14',
+  pencil: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',
   sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
   moon: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z',
 };
@@ -195,12 +203,109 @@ function thumb(dish, cls, big) {
 }
 
 let toastTimer = 0;
-function toast(msg) {
+// action: optional { label, run } shown as a button (e.g. Undo); the toast then stays longer.
+function toast(msg, action) {
   const el = $('toast');
-  el.textContent = msg;
+  el.replaceChildren(h('span', { text: msg }));
+  el.classList.toggle('has-action', !!action);
+  if (action) {
+    el.append(h('button', { type: 'button', class: 'toast-action', onclick: () => {
+      el.classList.remove('show');
+      action.run();
+    } }, action.label));
+  }
   el.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+  toastTimer = setTimeout(() => el.classList.remove('show'), action ? 5000 : 2600);
+}
+
+// Drag a sheet down to close it: from the handle or header, or from the content when it is
+// already scrolled to the top. A short drag springs back.
+function enableSwipeToClose(dlg) {
+  let startY = null;
+  let startT = 0;
+  let dy = 0;
+  let dragging = false;
+  dlg.addEventListener('touchstart', (ev) => {
+    startY = null;
+    if (ev.touches.length !== 1 || dlg.classList.contains('closing')) return;
+    const scroller = ev.target.closest('.sheet-scroll');
+    const onHandle = !!ev.target.closest('.grab, .sheet-head');
+    if (!onHandle && scroller && scroller.scrollTop > 0) return;
+    startY = ev.touches[0].clientY;
+    startT = performance.now();
+    dy = 0;
+    dragging = false;
+  }, { passive: true });
+  dlg.addEventListener('touchmove', (ev) => {
+    if (startY === null) return;
+    const d = ev.touches[0].clientY - startY;
+    if (!dragging) {
+      if (d < -6) { startY = null; return; } // scrolling up: leave it to the content
+      if (d < 8) return;
+      dragging = true;
+      dlg.style.transition = 'none';
+    }
+    ev.preventDefault();
+    dy = Math.max(0, d);
+    dlg.style.transform = `translateY(${dy}px)`;
+  }, { passive: false });
+  const end = () => {
+    if (!dragging) { startY = null; return; }
+    dragging = false;
+    startY = null;
+    const speed = dy / Math.max(1, performance.now() - startT);
+    dlg.style.transition = 'transform .2s ease-in';
+    if (dy > 120 || speed > 0.6) {
+      dlg.style.transform = 'translateY(100%)';
+      dlg.classList.add('swipe-closing');
+      setTimeout(() => {
+        dlg.close();
+        dlg.classList.remove('swipe-closing');
+        dlg.style.transform = '';
+        dlg.style.transition = '';
+      }, 200);
+    } else {
+      dlg.style.transform = '';
+      setTimeout(() => { dlg.style.transition = ''; }, 200);
+    }
+  };
+  dlg.addEventListener('touchend', end);
+  dlg.addEventListener('touchcancel', end);
+}
+
+// Press and hold (about half a second) runs fn instead of the normal tap.
+function onLongPress(el, fn) {
+  let timer = 0;
+  let start = null;
+  let fired = false;
+  const cancel = () => { clearTimeout(timer); start = null; };
+  el.addEventListener('pointerdown', (ev) => {
+    fired = false;
+    start = { x: ev.clientX, y: ev.clientY };
+    timer = setTimeout(() => {
+      fired = true;
+      start = null;
+      if (navigator.vibrate) navigator.vibrate(15);
+      fn();
+    }, 550);
+  });
+  el.addEventListener('pointermove', (ev) => {
+    if (start && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 10) cancel();
+  });
+  el.addEventListener('pointerup', cancel);
+  el.addEventListener('pointercancel', cancel);
+  el.addEventListener('pointerleave', cancel);
+  el.addEventListener('contextmenu', (ev) => ev.preventDefault());
+  // Swallow the click that follows a long press.
+  el.addEventListener('click', (ev) => {
+    if (fired) {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      fired = false;
+    }
+  }, true);
+  return el;
 }
 
 // ---------- Navigation and swipe ----------
@@ -370,9 +475,10 @@ function renderCalendar() {
       ? dayEntries.map((e) => {
           const d = { key: dishKey(e.name), photoIds: e.photoIds };
           const meta = [e.link ? linkHost(e.link) : null, e.photoIds.length ? t('photoCount', { n: e.photoIds.length }) : null].filter(Boolean).join(' · ');
-          return h('button', { type: 'button', class: 'row-card', onclick: () => openDish(d.key) },
+          // Press and hold removes this time from the calendar (after confirming).
+          return onLongPress(h('button', { type: 'button', class: 'row-card', onclick: () => openDish(d.key) },
             thumb(d), h('div', { class: 'txt' }, h('div', { class: 'title', text: e.name }), meta ? h('div', { class: 'meta', text: meta }) : null),
-            icon('right', 22));
+            icon('right', 22)), () => removeEntry(e));
         })
       : h('div', { class: 'dashed', text: t('nothingThatDay') }),
     h('div', {}, h('button', { type: 'button', class: 'chip', onclick: () => openAdd({ date: sel }) }, icon('plus', 16), h('span', { text: t('addThisDay') }))),
@@ -444,20 +550,64 @@ function renderBookList() {
   list.replaceChildren(
     ...dishes.map((d) => {
       const meta = [t('last', { date: formatDate(d.last, state.lang) }), d.link ? t('withLink') : null].filter(Boolean).join(' · ');
-      return h('button', { type: 'button', class: 'row-card', onclick: () => openDish(d.key) },
-        thumb(d),
-        h('div', { class: 'txt' }, h('div', { class: 'title', text: d.name }), h('div', { class: 'meta', text: meta })),
-        h('div', { class: 'count', 'aria-label': cookedLabel(state.lang, d.count) }, `${d.count}×`));
+      // Two sibling buttons: the row opens the dish, the counter logs it as cooked today.
+      return h('div', { class: 'row-card book-row' },
+        onLongPress(h('button', { type: 'button', class: 'row-main', onclick: () => openDish(d.key) },
+          thumb(d),
+          h('div', { class: 'txt' }, h('div', { class: 'title', text: d.name }), h('div', { class: 'meta', text: meta }))),
+        () => deleteDish(d)),
+        h('button', { type: 'button', class: 'count', 'aria-label': t('addTodayAria', { name: d.name }), onclick: () => cookedToday(d) },
+          `${d.count}×`));
     }),
+    h('p', { class: 'hint', text: t('holdToDelete') }),
   );
+}
+
+// "1×" counter: logs the dish as cooked today, with Undo in the message.
+async function cookedToday(d) {
+  const entry = cleanEntry({ id: newId(), name: d.name, date: today(), link: null, photoIds: [], createdAt: Date.now() });
+  await db.addEntry(entry, []);
+  state.entries = [...state.entries, entry];
+  renderAll();
+  toast(t('addedToday', { name: d.name }), {
+    label: t('undo'),
+    run: async () => {
+      await db.deleteEntry(entry);
+      state.entries = state.entries.filter((x) => x.id !== entry.id);
+      renderAll();
+    },
+  });
+}
+
+// Deletes a dish with every time it was cooked, its links and its photos (after confirming).
+async function deleteDish(d) {
+  const msg = d.count === 1 ? t('deleteDishConfirmOne', { name: d.name }) : t('deleteDishConfirm', { name: d.name, n: d.count });
+  if (!confirm(msg)) return;
+  await db.saveDishChanges({
+    deleteEntryIds: d.entries.map((e) => e.id),
+    deleteMetaKeys: [d.key],
+    deletePhotoIds: d.photoIds,
+  });
+  forgetPhotoUrls(d.photoIds);
+  state.entries = state.entries.filter((e) => dishKey(e.name) !== d.key);
+  state.metas = state.metas.filter((m) => m.key !== d.key);
+  if ($('sheet-dish').open) closeSheet($('sheet-dish'));
+  renderAll();
+  toast(t('dishDeleted'));
+}
+
+function forgetPhotoUrls(ids) {
+  for (const id of ids) {
+    const url = photoUrls.get(id);
+    if (url) URL.revokeObjectURL(url);
+    photoUrls.delete(id);
+  }
 }
 
 // ---------- Add sheet ----------
 
 function openAdd(preset = {}) {
-  state.pending.forEach((p) => URL.revokeObjectURL(p.url));
-  state.pending = [];
-  state.note = 'camera';
+  resetPending(MAX_PHOTOS_PER_ENTRY);
   state.addPreset = preset;
   renderAdd();
   $('sheet-add').showModal();
@@ -482,27 +632,6 @@ function renderAdd() {
     } }, h('span', { text: d.name }))),
   );
 
-  const camIn = h('input', { type: 'file', accept: 'image/*', capture: 'environment', class: 'sr-only', tabindex: '-1', 'aria-hidden': 'true' });
-  const galIn = h('input', { type: 'file', accept: 'image/*', multiple: true, class: 'sr-only', tabindex: '-1', 'aria-hidden': 'true' });
-  camIn.addEventListener('change', () => addFiles(camIn.files).finally(() => { camIn.value = ''; }));
-  galIn.addEventListener('change', () => addFiles(galIn.files).finally(() => { galIn.value = ''; }));
-
-  const notes = { camera: 'noteCamera', gallery: 'noteGallery', paste: 'notePaste' };
-  const noteText = h('span', { text: t(notes[state.note]) });
-  const optBtn = (id, ic, label, action) =>
-    h('button', { type: 'button', 'aria-pressed': state.note === id ? 'true' : 'false', onclick: () => {
-      state.note = id;
-      opts.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', 'false'));
-      opts.querySelector(`[data-id="${id}"]`).setAttribute('aria-pressed', 'true');
-      noteText.textContent = t(notes[id]);
-      action();
-    }, 'data-id': id }, icon(ic, 26), label);
-  const opts = h('div', { class: 'photo-opts' },
-    optBtn('camera', 'camera', t('takePhoto'), () => camIn.click()),
-    optBtn('gallery', 'gallery', t('gallery'), () => galIn.click()),
-    optBtn('paste', 'paste', t('pastePhoto'), pasteFromClipboard),
-  );
-
   const save = h('button', { type: 'submit', class: 'primary-btn' }, icon('check', 20, 2.4), t('save'));
   const form = h('form', { novalidate: true },
     h('div', { class: 'form' },
@@ -512,10 +641,7 @@ function renderAdd() {
       h('div', { class: 'field' },
         h('label', { for: 'f-link' }, t('link') + ' ', h('span', { class: 'opt', text: '· ' + t('optional') })),
         h('div', { class: 'with-icon' }, icon('link', 20), link), linkErr),
-      h('div', { class: 'field' },
-        h('span', { class: 'label', text: t('photos') }), opts, camIn, galIn,
-        h('div', { class: 'pending', id: 'pending' }),
-        h('div', { class: 'note' }, icon('lock', 16), noteText)),
+      h('div', { class: 'field' }, h('span', { class: 'label', text: t('photos') }), ...photoPicker()),
     ),
     h('div', { class: 'sheet-foot' }, save),
   );
@@ -562,8 +688,42 @@ function renderAdd() {
   renderPending();
 }
 
+// Camera / Gallery / Paste buttons, the previews of state.pending and the privacy note.
+// Used by both the add and the edit sheet (only one is open at a time).
+function photoPicker() {
+  const camIn = h('input', { type: 'file', accept: 'image/*', capture: 'environment', class: 'sr-only', tabindex: '-1', 'aria-hidden': 'true' });
+  const galIn = h('input', { type: 'file', accept: 'image/*', multiple: true, class: 'sr-only', tabindex: '-1', 'aria-hidden': 'true' });
+  camIn.addEventListener('change', () => addFiles(camIn.files).finally(() => { camIn.value = ''; }));
+  galIn.addEventListener('change', () => addFiles(galIn.files).finally(() => { galIn.value = ''; }));
+
+  const notes = { camera: 'noteCamera', gallery: 'noteGallery', paste: 'notePaste' };
+  const noteText = h('span', { text: t(notes[state.note]) });
+  const optBtn = (id, ic, label, action) =>
+    h('button', { type: 'button', 'aria-pressed': state.note === id ? 'true' : 'false', onclick: () => {
+      state.note = id;
+      opts.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', 'false'));
+      opts.querySelector(`[data-id="${id}"]`).setAttribute('aria-pressed', 'true');
+      noteText.textContent = t(notes[id]);
+      action();
+    }, 'data-id': id }, icon(ic, 26), label);
+  const opts = h('div', { class: 'photo-opts' },
+    optBtn('camera', 'camera', t('takePhoto'), () => camIn.click()),
+    optBtn('gallery', 'gallery', t('gallery'), () => galIn.click()),
+    optBtn('paste', 'paste', t('pastePhoto'), pasteFromClipboard),
+  );
+  state.pendingBox = h('div', { class: 'pending' });
+  return [opts, camIn, galIn, state.pendingBox, h('div', { class: 'note' }, icon('lock', 16), noteText)];
+}
+
+function resetPending(limit) {
+  state.pending.forEach((p) => URL.revokeObjectURL(p.url));
+  state.pending = [];
+  state.pendingLimit = limit;
+  state.note = 'camera';
+}
+
 function renderPending() {
-  const box = $('pending');
+  const box = state.pendingBox;
   if (!box) return;
   box.replaceChildren(
     ...state.pending.map((p) =>
@@ -581,8 +741,8 @@ async function addFiles(files) {
 }
 
 async function addPhotoBlob(file) {
-  if (state.pending.length >= MAX_PHOTOS_PER_ENTRY) {
-    toast(t('tooManyPhotos', { n: MAX_PHOTOS_PER_ENTRY }));
+  if (state.pending.length >= state.pendingLimit) {
+    toast(t('tooManyPhotos', { n: state.pendingLimit }));
     return;
   }
   try {
@@ -612,7 +772,7 @@ async function pasteFromClipboard() {
 }
 
 document.addEventListener('paste', (ev) => {
-  if (!$('sheet-add').open) return;
+  if (!$('sheet-add').open && !$('sheet-edit').open) return;
   const item = [...(ev.clipboardData ? ev.clipboardData.items : [])].find((i) => i.type.startsWith('image/'));
   if (!item) return;
   ev.preventDefault();
@@ -652,18 +812,26 @@ function renderDish(key) {
       )),
   );
 
-  const link = d.link && safeUrl(d.link);
+  // First link is the main button; any others are listed under it with their site name.
+  const links = d.links.map((l) => safeUrl(l)).filter(Boolean);
+  const linkButtons = links.map((href, i) =>
+    i === 0
+      ? h('a', { class: 'primary-btn', href, target: '_blank', rel: 'noopener noreferrer' }, icon('link', 20), t('openRecipe'))
+      : h('a', { class: 'outline-btn link-btn', href, target: '_blank', rel: 'noopener noreferrer' },
+          icon('link', 18), `${t('otherRecipe', { n: i + 1 })} · ${linkHost(href)}`));
+
   sheet.replaceChildren(
     h('div', { class: 'sheet-scroll' },
       h('div', { class: 'hero' }, slides,
-        h('button', { type: 'button', class: 'icon-btn plain back', 'aria-label': t('back'), onclick: () => closeSheet(sheet) }, icon('back', 22, 2.2))),
+        h('button', { type: 'button', class: 'icon-btn plain back', 'aria-label': t('back'), onclick: () => closeSheet(sheet) }, icon('back', 22, 2.2)),
+        h('button', { type: 'button', class: 'tonal-btn edit-btn', onclick: () => openEdit(d.key) }, icon('pencil', 18), t('edit'))),
       h('div', { class: 'dish-body' },
         h('h2', { class: 'h2', text: d.name }),
         h('div', { class: 'chip-row' },
           h('span', { class: 'tag strong', text: cookedLabel(state.lang, d.count) }),
           h('span', { class: 'tag', text: t('last', { date: formatDate(d.last, state.lang) }) }),
         ),
-        link ? h('a', { class: 'primary-btn', href: link, target: '_blank', rel: 'noopener noreferrer' }, icon('link', 20), t('openRecipe')) : null,
+        linkButtons.length ? h('div', { class: 'link-list' }, linkButtons) : null,
         h('h3', { class: 'section-label history-label', text: t('timesYouMade') }),
         history,
       ),
@@ -673,14 +841,151 @@ function renderDish(key) {
   );
 }
 
+// ---------- Edit dish: name, links, photos ----------
+
+let editing = null; // { dish, keep: photo ids still kept }
+
+function openEdit(key) {
+  const d = allDishes().find((x) => x.key === key);
+  if (!d) return;
+  editing = { dish: d, keep: [...d.photoIds] };
+  resetPending(Math.max(0, MAX_PHOTOS_PER_DISH - d.photoIds.length));
+  renderEdit();
+  $('sheet-edit').showModal();
+}
+
+function renderEdit() {
+  const sheet = $('sheet-edit');
+  const d = editing.dish;
+  const nameErr = h('p', { class: 'error', id: 'edit-name-err', role: 'alert' });
+  const linksErr = h('p', { class: 'error', id: 'edit-links-err', role: 'alert' });
+  const name = h('input', { id: 'e-name', type: 'text', autocomplete: 'off', maxlength: 80, value: d.name, 'aria-describedby': 'edit-name-err' });
+
+  const linkBox = h('div', { class: 'link-edit' });
+  const linkRow = (value) => {
+    const input = h('input', { type: 'text', inputmode: 'url', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: t('linkPlaceholder'), maxlength: 2000, value, 'aria-label': t('link') });
+    const row = h('div', { class: 'with-icon link-row' }, icon('link', 20), input,
+      h('button', { type: 'button', class: 'icon-btn plain', 'aria-label': t('removeLink'), onclick: () => row.remove() }, icon('close', 18, 2.2)));
+    return row;
+  };
+  for (const l of d.links) linkBox.append(linkRow(l));
+  const addLinkBtn = h('button', { type: 'button', class: 'chip', onclick: () => {
+    if (linkBox.children.length >= MAX_LINKS_PER_DISH) return;
+    const row = linkRow('');
+    linkBox.append(row);
+    row.querySelector('input').focus();
+  } }, icon('plus', 16), h('span', { text: t('addLink') }));
+
+  const kept = h('div', { class: 'pending kept' });
+  const renderKept = () => {
+    kept.replaceChildren(...editing.keep.map((id) => {
+      const img = h('img', { alt: '' });
+      photoUrl(id).then((url) => { if (url) img.src = url; });
+      return h('div', { class: 'p' }, img,
+        h('button', { type: 'button', 'aria-label': t('removePhoto'), onclick: () => {
+          editing.keep = editing.keep.filter((x) => x !== id);
+          state.pendingLimit = MAX_PHOTOS_PER_DISH - editing.keep.length;
+          renderKept();
+        } }, icon('close', 16, 2.4)));
+    }));
+  };
+  renderKept();
+
+  const save = h('button', { type: 'submit', class: 'primary-btn' }, icon('check', 20, 2.4), t('saveChanges'));
+  const form = h('form', { novalidate: true },
+    h('div', { class: 'form' },
+      h('div', { class: 'field' }, h('label', { for: 'e-name', text: t('dish') }), name, nameErr),
+      h('div', { class: 'field' }, h('span', { class: 'label', text: t('links') }), linkBox, linksErr, h('div', { class: 'chip-row' }, addLinkBtn)),
+      h('div', { class: 'field' }, h('span', { class: 'label', text: t('photos') }), kept, ...photoPicker()),
+    ),
+    h('div', { class: 'sheet-foot' }, save),
+  );
+
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const n = sanitizeName(name.value);
+    nameErr.textContent = n ? '' : t('nameRequired');
+    if (!n) { name.focus(); return; }
+    const newLinks = [];
+    for (const input of linkBox.querySelectorAll('input')) {
+      const raw = input.value.trim();
+      if (!raw) continue;
+      const ok = safeUrl(raw);
+      if (!ok) {
+        linksErr.textContent = t('linkInvalid');
+        input.focus();
+        return;
+      }
+      if (!newLinks.includes(ok)) newLinks.push(ok);
+    }
+    linksErr.textContent = '';
+    save.disabled = true;
+    try {
+      await saveEdit(d, n, newLinks);
+      closeSheet(sheet);
+      toast(t('saved'));
+    } finally {
+      save.disabled = false;
+    }
+  });
+
+  sheet.replaceChildren(
+    h('div', { class: 'grab', 'aria-hidden': 'true' }, h('span')),
+    h('div', { class: 'sheet-head' },
+      h('button', { type: 'button', class: 'icon-btn plain', 'aria-label': t('close'), onclick: () => closeSheet(sheet) }, icon('close', 22, 2.2)),
+      h('h2', { text: t('editTitle') }),
+      h('span', { class: 'spacer' }),
+    ),
+    h('div', { class: 'sheet-scroll' }, form),
+  );
+  renderPending();
+}
+
+// Writes an edit: renames the dish's entries, drops removed links and photos from them,
+// and stores the remaining links and the dish-level photos as the dish meta.
+async function saveEdit(d, newName, newLinks) {
+  const newKey = dishKey(newName);
+  const removedLinks = d.links.filter((l) => !newLinks.includes(l));
+  const removedPhotos = d.photoIds.filter((p) => !editing.keep.includes(p));
+  const putEntries = d.entries.map((e) => ({
+    ...e,
+    name: newName,
+    link: removedLinks.includes(e.link) ? null : e.link,
+    photoIds: e.photoIds.filter((p) => !removedPhotos.includes(p)),
+  }));
+  const oldMeta = state.metas.find((m) => m.key === d.key);
+  const target = newKey !== d.key ? state.metas.find((m) => m.key === newKey) : null; // renamed onto an existing dish
+  const added = state.pending.map((p) => ({ id: p.id, blob: p.blob }));
+  const meta = cleanDishMeta({
+    key: newKey,
+    links: [...newLinks, ...(target ? target.links : [])],
+    photoIds: [
+      ...(oldMeta ? oldMeta.photoIds.filter((p) => !removedPhotos.includes(p)) : []),
+      ...added.map((p) => p.id),
+      ...(target ? target.photoIds : []),
+    ],
+  });
+  await db.saveDishChanges({
+    putEntries,
+    putMeta: meta,
+    deleteMetaKeys: newKey !== d.key ? [d.key] : [],
+    addPhotos: added,
+    deletePhotoIds: removedPhotos,
+  });
+  state.pending.forEach((p) => photoUrls.set(p.id, p.url));
+  state.pending = [];
+  forgetPhotoUrls(removedPhotos);
+  const byId = new Map(putEntries.map((e) => [e.id, e]));
+  state.entries = state.entries.map((e) => byId.get(e.id) || e);
+  state.metas = [...state.metas.filter((m) => m.key !== d.key && m.key !== newKey), meta];
+  renderAll();
+  renderDish(newKey);
+}
+
 async function removeEntry(e) {
   if (!confirm(t('deleteConfirm', { name: e.name, date: formatDate(e.date, state.lang) }))) return;
   await db.deleteEntry(e);
-  for (const id of e.photoIds) {
-    const url = photoUrls.get(id);
-    if (url) URL.revokeObjectURL(url);
-    photoUrls.delete(id);
-  }
+  forgetPhotoUrls(e.photoIds);
   state.entries = state.entries.filter((x) => x.id !== e.id);
   renderAll();
   renderDish(dishKey(e.name));
@@ -765,7 +1070,7 @@ async function exportBackup() {
   try {
     const photos = {};
     for (const p of await db.getAllPhotos()) photos[p.id] = await blobToDataURL(p.blob);
-    data = JSON.stringify(buildBackup(state.entries, photos));
+    data = JSON.stringify(buildBackup(state.entries, photos, new Date(), state.metas));
     if (Native) {
       // In the Android app the file is written to the app's private cache and handed to the
       // system share sheet, where the user picks where to keep it (Files, Drive, ...).
@@ -790,10 +1095,11 @@ async function importBackup(file) {
   if (!file) return;
   try {
     if (file.size > MAX_BACKUP_BYTES) throw new Error('too-big');
-    const { entries, photos } = validateBackup(JSON.parse(await file.text()));
+    const { entries, photos, dishes } = validateBackup(JSON.parse(await file.text()));
     const photoRecs = Object.entries(photos).map(([id, data]) => ({ id, blob: dataURLToBlob(data) }));
-    await db.importAll(entries, photoRecs);
+    await db.importAll(entries, photoRecs, dishes);
     state.entries = await db.getAllEntries();
+    state.metas = (await db.getAllDishMetas()).map(cleanDishMeta).filter(Boolean);
     renderAll();
     toast(t('importDone', { n: groupDishes(entries).length }));
   } catch {
@@ -854,6 +1160,7 @@ async function start() {
   const savedName = await db.getSetting('name', null);
   state.name = savedName || '';
   state.entries = await db.getAllEntries();
+  state.metas = (await db.getAllDishMetas()).map(cleanDishMeta).filter(Boolean);
   const now = new Date();
   state.calYear = now.getFullYear();
   state.calMonth = now.getMonth();
@@ -879,6 +1186,7 @@ async function start() {
   $('fab').addEventListener('click', () => openAdd());
   // Tapping the dimmed area outside a sheet closes it.
   for (const dlg of document.querySelectorAll('dialog')) {
+    enableSwipeToClose(dlg);
     // Escape key / system "cancel": animate instead of closing at once.
     dlg.addEventListener('cancel', (ev) => {
       ev.preventDefault();

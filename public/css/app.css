@@ -107,7 +107,7 @@ button { cursor: pointer; }
   overflow-y: auto;
   scroll-snap-align: start;
   scroll-snap-stop: always;
-  padding: calc(env(safe-area-inset-top) + 40px) 0 calc(env(safe-area-inset-bottom) + 140px);
+  padding: calc(env(safe-area-inset-top) + 16px) 0 calc(env(safe-area-inset-bottom) + 140px);
 }
 
 .wrap { max-width: 560px; margin: 0 auto; padding: 0 24px; }
@@ -208,7 +208,7 @@ button { cursor: pointer; }
 
 /* ---------- Home ---------- */
 
-.brand-row { display: flex; justify-content: space-between; align-items: center; padding-top: 16px; }
+.brand-row { display: flex; justify-content: space-between; align-items: center; }
 .brand { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; color: var(--on2); }
 .brand svg { width: 36px; height: 36px; border-radius: 11px; }
 .top-actions { display: flex; align-items: center; gap: 8px; }
@@ -218,7 +218,7 @@ button { cursor: pointer; }
   display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500;
 }
 
-.hello { padding-top: 36px; }
+.hello { padding-top: 28px; }
 
 .tip-head { display: flex; align-items: center; justify-content: space-between; padding: 28px 8px 12px; }
 
@@ -284,6 +284,17 @@ button { cursor: pointer; }
   min-width: 36px; height: 36px; padding: 0 8px; border-radius: 12px; background: var(--pri-c); color: var(--on-pri-c);
   font-size: 15px; font-weight: 700; display: flex; align-items: center; justify-content: center;
 }
+/* Press-and-hold rows: no text selection or system callout while holding. */
+.row-card, .row-main { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.book-row { padding: 0 10px 0 0; }
+.row-main {
+  display: flex; align-items: center; gap: 14px; flex: 1; min-width: 0;
+  padding: 10px 0 10px 10px; border: 0; background: transparent; color: inherit; text-align: left; border-radius: 24px;
+}
+button.count { border: 0; min-width: 48px; height: 48px; font-size: 16px; flex: none; transition: transform .1s; }
+button.count:active { transform: scale(.92); }
+.hint { margin: 8px 4px 0; font-size: 13px; color: var(--mut); text-align: center; }
+
 .dashed { padding: 18px; border-radius: 24px; border: 1.5px dashed var(--line); font-size: 14px; color: var(--mut); }
 
 /* ---------- Recipe book ---------- */
@@ -410,6 +421,27 @@ button { cursor: pointer; }
   opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; max-width: calc(100% - 32px); z-index: 10;
 }
 .toast.show { opacity: 1; transform: translateX(-50%); }
+.toast.has-action.show { pointer-events: auto; display: flex; align-items: center; gap: 12px; padding: 4px 8px 4px 20px; }
+.toast-action {
+  border: 0; background: transparent; color: var(--pill); font-size: 14px; font-weight: 700;
+  min-height: 44px; padding: 0 12px; border-radius: 10px;
+}
+
+/* Dish detail: edit button and several recipe links */
+.hero .edit-btn { position: absolute; right: 16px; top: calc(env(safe-area-inset-top) + 16px); background: var(--card); color: var(--on); }
+.link-list { display: flex; flex-direction: column; gap: 8px; margin-top: 20px; }
+.dish-body .link-list .primary-btn { margin-top: 0; }
+.link-btn { text-decoration: none; height: 48px; font-size: 14px; padding: 0 16px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+/* Edit sheet */
+.link-edit { display: flex; flex-direction: column; gap: 8px; }
+.link-edit:empty { display: none; }
+.link-row input { padding-right: 56px; }
+.link-row .icon-btn { position: absolute; right: 4px; top: 4px; }
+.field .link-edit + .error + .chip-row, .field .link-edit + .chip-row { margin-top: 10px; }
+.pending.kept + .photo-opts { margin-top: 10px; }
+
+.sheet.swipe-closing::backdrop { animation: fade-out .2s ease-in forwards; }
 
 @media (min-width: 700px) {
   .sheet { margin: auto; border-radius: 32px; }

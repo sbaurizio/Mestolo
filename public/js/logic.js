@@ -97,8 +97,14 @@ export function linkHost(url) {
   }
 }
 
+export const MAX_LINKS_PER_DISH = 10;
+export const MAX_PHOTOS_PER_DISH = 30;
+const ID_RE = /^[a-f0-9]{8,64}$/;
+
 // Collapses all entries into one card per dish, newest information first.
-export function groupDishes(entries) {
+// metas: optional per-dish extras saved from the edit screen, { key, links[], photoIds[] }.
+// A dish's links and photos are the union of its metas' and its entries' ones.
+export function groupDishes(entries, metas = []) {
   const map = new Map();
   const sorted = [...entries].sort((a, b) => (a.date === b.date ? b.createdAt - a.createdAt : a.date < b.date ? 1 : -1));
   for (const e of sorted) {
@@ -106,15 +112,38 @@ export function groupDishes(entries) {
     if (!key) continue;
     let d = map.get(key);
     if (!d) {
-      d = { key, name: e.name, count: 0, last: e.date, link: null, photoIds: [], entries: [] };
+      d = { key, name: e.name, count: 0, last: e.date, link: null, links: [], photoIds: [], entries: [] };
       map.set(key, d);
     }
     d.count += 1;
     d.entries.push(e);
-    if (!d.link && e.link) d.link = e.link;
-    for (const p of e.photoIds || []) d.photoIds.push(p);
+    if (e.link && !d.links.includes(e.link)) d.links.push(e.link);
+    for (const p of e.photoIds || []) if (!d.photoIds.includes(p)) d.photoIds.push(p);
   }
+  for (const m of metas) {
+    const d = map.get(m.key);
+    if (!d) continue;
+    d.links = [...m.links, ...d.links.filter((l) => !m.links.includes(l))];
+    for (const p of m.photoIds) if (!d.photoIds.includes(p)) d.photoIds.push(p);
+  }
+  for (const d of map.values()) d.link = d.links[0] || null;
   return [...map.values()];
+}
+
+// Builds a clean dish meta from untrusted edit-screen or backup data; returns null if invalid.
+export function cleanDishMeta(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const key = dishKey(String(raw.key || ''));
+  if (!key) return null;
+  const links = [];
+  for (const l of Array.isArray(raw.links) ? raw.links : []) {
+    const u = safeUrl(String(l));
+    if (u && !links.includes(u)) links.push(u);
+  }
+  const photoIds = (Array.isArray(raw.photoIds) ? raw.photoIds : [])
+    .filter((p) => typeof p === 'string' && ID_RE.test(p))
+    .slice(0, MAX_PHOTOS_PER_DISH);
+  return { key, links: links.slice(0, MAX_LINKS_PER_DISH), photoIds };
 }
 
 export function sortDishes(list, mode, lang = 'it') {
@@ -166,17 +195,17 @@ export function cleanEntry(raw) {
   const name = sanitizeName(raw.name);
   if (!name || !isISODate(raw.date)) return null;
   const link = raw.link ? safeUrl(String(raw.link)) : null;
-  const id = typeof raw.id === 'string' && /^[a-f0-9]{8,64}$/.test(raw.id) ? raw.id : newId();
+  const id = typeof raw.id === 'string' && ID_RE.test(raw.id) ? raw.id : newId();
   const photoIds = Array.isArray(raw.photoIds)
-    ? raw.photoIds.filter((p) => typeof p === 'string' && /^[a-f0-9]{8,64}$/.test(p)).slice(0, MAX_PHOTOS_PER_ENTRY)
+    ? raw.photoIds.filter((p) => typeof p === 'string' && ID_RE.test(p)).slice(0, MAX_PHOTOS_PER_ENTRY)
     : [];
   const createdAt = Number.isFinite(raw.createdAt) ? raw.createdAt : Date.now();
   return { id, name, date: raw.date, link, photoIds, createdAt };
 }
 
-// photos: { id: dataURL }
-export function buildBackup(entries, photos, now = new Date()) {
-  return { app: 'mestolo', version: 1, exportedAt: now.toISOString(), entries, photos };
+// photos: { id: dataURL }; dishes: per-dish metas (optional, added after the first release).
+export function buildBackup(entries, photos, now = new Date(), dishes = []) {
+  return { app: 'mestolo', version: 1, exportedAt: now.toISOString(), entries, photos, dishes };
 }
 
 const IMAGE_DATA_URL =/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
@@ -188,7 +217,7 @@ export function validateBackup(obj) {
   const photos = {};
   if (obj.photos && typeof obj.photos === 'object') {
     for (const [id, data] of Object.entries(obj.photos)) {
-      if (/^[a-f0-9]{8,64}$/.test(id) && typeof data === 'string' && IMAGE_DATA_URL.test(data)) photos[id] = data;
+      if (ID_RE.test(id) && typeof data === 'string' && IMAGE_DATA_URL.test(data)) photos[id] = data;
     }
   }
   const entries = [];
@@ -198,7 +227,14 @@ export function validateBackup(obj) {
     e.photoIds = e.photoIds.filter((p) => photos[p]);
     entries.push(e);
   }
-  return { entries, photos };
+  const dishes = [];
+  for (const raw of Array.isArray(obj.dishes) ? obj.dishes : []) {
+    const m = cleanDishMeta(raw);
+    if (!m || dishes.some((x) => x.key === m.key)) continue;
+    m.photoIds = m.photoIds.filter((p) => photos[p]);
+    dishes.push(m);
+  }
+  return { entries, photos, dishes };
 }
 
 // ---------- Languages ----------
@@ -283,6 +319,20 @@ export const STRINGS = {
     importFailed: 'Questo file non è un backup di Mestolo.',
     language: 'Lingua',
     langAuto: 'Automatica',
+    edit: 'Modifica',
+    editTitle: 'Modifica piatto',
+    links: 'Link alle ricette',
+    addLink: 'Aggiungi link',
+    removeLink: 'Rimuovi link',
+    saveChanges: 'Salva modifiche',
+    otherRecipe: 'Ricetta {n}',
+    deleteDishConfirm: 'Eliminare "{name}" e tutte le {n} volte che l\'hai cucinato?',
+    deleteDishConfirmOne: 'Eliminare "{name}"?',
+    dishDeleted: 'Piatto eliminato',
+    addedToday: '{name}: +1 oggi',
+    undo: 'Annulla',
+    addTodayAria: 'Segna {name} come cucinato oggi',
+    holdToDelete: 'Tieni premuto un piatto per eliminarlo.',
     welcomeTitle: 'Ciao! Come ti chiami?',
     welcomeText: 'Il nome serve solo per salutarti e resta su questo telefono. Puoi cambiarlo quando vuoi in Privato.',
     yourName: 'Il tuo nome',
@@ -378,6 +428,20 @@ export const STRINGS = {
     importFailed: 'This file is not a Mestolo backup.',
     language: 'Language',
     langAuto: 'Automatic',
+    edit: 'Edit',
+    editTitle: 'Edit dish',
+    links: 'Recipe links',
+    addLink: 'Add link',
+    removeLink: 'Remove link',
+    saveChanges: 'Save changes',
+    otherRecipe: 'Recipe {n}',
+    deleteDishConfirm: 'Delete "{name}" and all {n} times you cooked it?',
+    deleteDishConfirmOne: 'Delete "{name}"?',
+    dishDeleted: 'Dish deleted',
+    addedToday: '{name}: +1 today',
+    undo: 'Undo',
+    addTodayAria: 'Mark {name} as cooked today',
+    holdToDelete: 'Press and hold a dish to delete it.',
     welcomeTitle: "Hi! What's your name?",
     welcomeText: 'Your name is only used to greet you and stays on this phone. You can change it any time in Private.',
     yourName: 'Your name',
