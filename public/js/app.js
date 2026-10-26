@@ -14,7 +14,12 @@ const MAX_BACKUP_BYTES = 200 * 1024 * 1024;
 const cap = window.capacitorExports;
 const native = !!(cap && cap.Capacitor.isNativePlatform());
 const Native = native
-  ? { App: cap.registerPlugin('App'), Filesystem: cap.registerPlugin('Filesystem'), Share: cap.registerPlugin('Share') }
+  ? {
+      App: cap.registerPlugin('App'),
+      Filesystem: cap.registerPlugin('Filesystem'),
+      Share: cap.registerPlugin('Share'),
+      ClipboardImage: cap.registerPlugin('ClipboardImage'), // android/.../ClipboardImagePlugin.java
+    }
   : null;
 
 const state = {
@@ -558,6 +563,13 @@ async function addPhotoBlob(file) {
 
 async function pasteFromClipboard() {
   try {
+    if (Native) {
+      // The Android WebView cannot read images from the clipboard: the native plugin does it.
+      const res = await Native.ClipboardImage.read();
+      if (res && res.data && /^image\//.test(res.mimeType)) return addPhotoBlob(dataURLToBlob(`data:${res.mimeType};base64,${res.data}`));
+      toast(t('pasteFailed'));
+      return;
+    }
     const blob = await readClipboardImage();
     if (blob) return addPhotoBlob(blob);
   } catch {
@@ -787,6 +799,15 @@ async function start() {
   }, { passive: true });
   window.addEventListener('resize', () => goTo(state.panel, false));
   $('fab').addEventListener('click', () => openAdd());
+  // Tapping the dimmed area outside a sheet closes it.
+  for (const dlg of document.querySelectorAll('dialog')) {
+    dlg.addEventListener('click', (ev) => {
+      if (ev.target !== dlg) return;
+      const r = dlg.getBoundingClientRect();
+      const inside = ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;
+      if (!inside) dlg.close();
+    });
+  }
   // Redraw the sun/moon button whenever the theme changes (button, settings or phone setting).
   document.addEventListener('mestolo-theme', () => renderHome());
 

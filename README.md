@@ -59,8 +59,8 @@ npm run android:sync
 ```
 
 then run `android\gradlew.bat assembleRelease` with `JAVA_HOME` and `ANDROID_HOME` pointing into `tools/`.
-Gradle does not handle the space in this folder's path, so run it from the short path
-(`<short path of the project folder>`).
+If the project folder's path contains spaces, the Android tools may fail: run them from the
+Windows short (8.3) path of the folder, which you can print with `cmd /c for %I in (.) do @echo %~sI`.
 
 **Important:** the signing key is `tools/mestolo-release.jks` and its password is in `android/keystore.properties`.
 Keep both safe: future updates must be signed with the same key to install over the app without losing data.
