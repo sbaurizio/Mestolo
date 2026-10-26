@@ -19,6 +19,7 @@ const Native = native
       Filesystem: cap.registerPlugin('Filesystem'),
       Share: cap.registerPlugin('Share'),
       ClipboardImage: cap.registerPlugin('ClipboardImage'), // android/.../ClipboardImagePlugin.java
+      SystemBarsTheme: cap.registerPlugin('SystemBarsTheme'), // android/.../SystemBarsThemePlugin.java
     }
   : null;
 
@@ -850,8 +851,24 @@ async function start() {
       if (!inside) closeSheet(dlg);
     });
   }
-  // Redraw the sun/moon button whenever the theme changes (button, settings or phone setting).
-  document.addEventListener('mestolo-theme', () => renderHome());
+  // Redraw the sun/moon button whenever the theme changes (button, settings or phone setting),
+  // and in the Android app recolour the phone's status and navigation bars to match.
+  const syncSystemBars = () => {
+    if (!Native) return;
+    const dark = theme.current() === 'dark';
+    Native.SystemBarsTheme.apply({ background: dark ? '#1A1110' : '#FFF8F5', dark }).catch(() => {});
+  };
+  document.addEventListener('mestolo-theme', () => {
+    renderHome();
+    syncSystemBars();
+  });
+  // Capacitor resets the bars on rotation and similar configuration changes: apply again.
+  // The order of the native reset and the resize event is not guaranteed, so apply twice.
+  window.addEventListener('resize', () => {
+    syncSystemBars();
+    setTimeout(syncSystemBars, 300);
+  });
+  syncSystemBars();
 
   // Refresh greeting and daily idea when the app comes back to the foreground.
   let lastDay = today();
