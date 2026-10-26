@@ -156,7 +156,7 @@ test('both languages have the same keys', () => {
 });
 
 test('greeting uses the saved name, or none', () => {
-  assert.deepEqual(greetingLines('it', 9, 'Anna'), ['Buongiorno,', 'Anna']);
+  assert.deepEqual(greetingLines('it', 9, 'Maria'), ['Buongiorno,', 'Maria']);
   assert.deepEqual(greetingLines('en', 20, '  Anna  '), ['Good evening,', 'Anna']);
   assert.deepEqual(greetingLines('it', 15, ''), ['Ciao!']);
   assert.deepEqual(greetingLines('it', 15, undefined), ['Ciao!']);
