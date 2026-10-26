@@ -1,5 +1,5 @@
 // Offline support for the web version: the app shell is cached, nothing else is fetched.
-const CACHE = 'mestolo-v2';
+const CACHE = 'mestolo-v5';
 const SHELL = [
   './',
   'index.html',
@@ -19,7 +19,9 @@ const SHELL = [
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // cache: 'reload' bypasses the browser's HTTP cache, so a new version never stores stale files.
+  const fresh = SHELL.map((url) => new Request(url, { cache: 'reload' }));
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(fresh)).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {

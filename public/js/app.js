@@ -103,7 +103,10 @@ function themeButton() {
     type: 'button',
     class: 'icon-btn',
     'aria-label': t(dark ? 'toLight' : 'toDark'),
-    onclick: () => theme.set(dark ? 'light' : 'dark'),
+    onclick: (ev) => {
+      const r = ev.currentTarget.getBoundingClientRect();
+      theme.set(dark ? 'light' : 'dark', { x: r.left + r.width / 2, y: r.top + r.height / 2 });
+    },
   }, icon(dark ? 'sun' : 'moon', 20));
 }
 
@@ -201,10 +204,39 @@ function toast(msg) {
 
 // ---------- Navigation and swipe ----------
 
+// While a nav-button scroll is animating, the pager passes over the panels in between:
+// scroll events are ignored until it lands, so the nav and dots don't flicker.
+let navTarget = null;
+let navTimer = 0;
+
 function goTo(i, smooth = true) {
   const pager = $('pager');
-  pager.scrollTo({ left: i * pager.clientWidth, behavior: smooth ? 'smooth' : 'auto' });
+  navTarget = smooth ? i : null;
+  clearTimeout(navTimer);
+  if (smooth) navTimer = setTimeout(() => { navTarget = null; }, 1000);
   setPanel(i);
+  pager.scrollTo({ left: i * pager.clientWidth, behavior: smooth ? 'smooth' : 'auto' });
+}
+
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+// Closes a sheet with the opening animation played in reverse.
+function closeSheet(dlg) {
+  if (!dlg.open || dlg.classList.contains('closing')) return;
+  if (reduceMotion.matches) {
+    dlg.close();
+    return;
+  }
+  dlg.classList.add('closing');
+  let done = false;
+  const finish = () => {
+    if (done) return;
+    done = true;
+    dlg.classList.remove('closing');
+    dlg.close();
+  };
+  dlg.addEventListener('animationend', finish, { once: true });
+  setTimeout(finish, 400);
 }
 
 function setPanel(i) {
@@ -509,7 +541,7 @@ function renderAdd() {
       const dd = parseISODate(d);
       state.calYear = dd.getFullYear();
       state.calMonth = dd.getMonth();
-      sheet.close();
+      closeSheet(sheet);
       renderAll();
       toast(t('saved'));
     } finally {
@@ -520,7 +552,7 @@ function renderAdd() {
   sheet.replaceChildren(
     h('div', { class: 'grab', 'aria-hidden': 'true' }, h('span')),
     h('div', { class: 'sheet-head' },
-      h('button', { type: 'button', class: 'icon-btn plain', 'aria-label': t('close'), onclick: () => sheet.close() }, icon('close', 22, 2.2)),
+      h('button', { type: 'button', class: 'icon-btn plain', 'aria-label': t('close'), onclick: () => closeSheet(sheet) }, icon('close', 22, 2.2)),
       h('h2', { text: t('sheetTitle') }),
       h('span', { class: 'spacer' }),
     ),
@@ -598,7 +630,7 @@ function renderDish(key) {
   const sheet = $('sheet-dish');
   const d = allDishes().find((x) => x.key === key);
   if (!d) {
-    if (sheet.open) sheet.close();
+    closeSheet(sheet);
     return;
   }
 
@@ -623,7 +655,7 @@ function renderDish(key) {
   sheet.replaceChildren(
     h('div', { class: 'sheet-scroll' },
       h('div', { class: 'hero' }, slides,
-        h('button', { type: 'button', class: 'icon-btn plain back', 'aria-label': t('back'), onclick: () => sheet.close() }, icon('back', 22, 2.2))),
+        h('button', { type: 'button', class: 'icon-btn plain back', 'aria-label': t('back'), onclick: () => closeSheet(sheet) }, icon('back', 22, 2.2))),
       h('div', { class: 'dish-body' },
         h('h2', { class: 'h2', text: d.name }),
         h('div', { class: 'chip-row' },
@@ -635,7 +667,7 @@ function renderDish(key) {
         history,
       ),
       h('div', { class: 'again-wrap' },
-        h('button', { type: 'button', class: 'again', onclick: () => { sheet.close(); openAdd({ name: d.name, link: d.link || '' }); } }, icon('plus', 22, 2.4), t('madeToday'))),
+        h('button', { type: 'button', class: 'again', onclick: () => { closeSheet(sheet); openAdd({ name: d.name, link: d.link || '' }); } }, icon('plus', 22, 2.4), t('madeToday'))),
     ),
   );
 }
@@ -698,7 +730,7 @@ async function renderSettings() {
   sheet.replaceChildren(
     h('div', { class: 'grab', 'aria-hidden': 'true' }, h('span')),
     h('div', { class: 'sheet-head' },
-      h('button', { type: 'button', class: 'icon-btn plain', 'aria-label': t('close'), onclick: () => sheet.close() }, icon('close', 22, 2.2)),
+      h('button', { type: 'button', class: 'icon-btn plain', 'aria-label': t('close'), onclick: () => closeSheet(sheet) }, icon('close', 22, 2.2)),
       h('h2', { text: t('settings') }),
       h('span', { class: 'spacer' }),
     ),
@@ -793,19 +825,29 @@ async function start() {
   pager.addEventListener('scroll', () => {
     cancelAnimationFrame(raf);
     raf = requestAnimationFrame(() => {
+      if (navTarget !== null) {
+        if (Math.abs(pager.scrollLeft - navTarget * pager.clientWidth) < 2) navTarget = null;
+        return;
+      }
       const i = Math.round(pager.scrollLeft / pager.clientWidth);
       if (i !== state.panel && i >= 0 && i < PANELS.length) setPanel(i);
     });
   }, { passive: true });
+  pager.addEventListener('scrollend', () => { navTarget = null; });
   window.addEventListener('resize', () => goTo(state.panel, false));
   $('fab').addEventListener('click', () => openAdd());
   // Tapping the dimmed area outside a sheet closes it.
   for (const dlg of document.querySelectorAll('dialog')) {
+    // Escape key / system "cancel": animate instead of closing at once.
+    dlg.addEventListener('cancel', (ev) => {
+      ev.preventDefault();
+      closeSheet(dlg);
+    });
     dlg.addEventListener('click', (ev) => {
       if (ev.target !== dlg) return;
       const r = dlg.getBoundingClientRect();
       const inside = ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;
-      if (!inside) dlg.close();
+      if (!inside) closeSheet(dlg);
     });
   }
   // Redraw the sun/moon button whenever the theme changes (button, settings or phone setting).
@@ -825,8 +867,8 @@ async function start() {
   // Android back button: close the open sheet first, then go back to Home, then leave.
   if (Native) {
     Native.App.addListener('backButton', () => {
-      const open = [...document.querySelectorAll('dialog[open]')];
-      if (open.length) open[open.length - 1].close();
+      const open = [...document.querySelectorAll('dialog[open]:not(.closing)')];
+      if (open.length) closeSheet(open[open.length - 1]);
       else if (state.panel !== 0) goTo(0);
       else Native.App.exitApp();
     });
