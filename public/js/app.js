@@ -2,7 +2,7 @@ import {
   toISODate, parseISODate, greetingLines, sanitizeOwnerName, MAX_OWNER_NAME, dailyIndex, dailyOrder, sanitizeName, dishKey, safeUrl, linkHost,
   groupDishes, sortDishes, filterDishes, entriesByDate, monthGrid, newId, cleanEntry, cleanDishMeta, buildBackup,
   validateBackup, pickLang, tr, cookedLabel, formatDate, isISODate, MAX_PHOTOS_PER_ENTRY, MAX_PHOTOS_PER_DISH,
-  MAX_LINKS_PER_DISH,
+  MAX_LINKS_PER_DISH, weekDays, daysAgoLabel,
 } from './logic.js';
 import * as db from './db.js';
 import { processImage, readClipboardImage, blobToDataURL, dataURLToBlob } from './photos.js';
@@ -34,6 +34,7 @@ const state = {
   calYear: 0,
   calMonth: 0,
   calSel: '',
+  calView: 'month',
   sort: 'count',
   query: '',
   // New photos picked in the add or edit sheet, before saving: { id, blob, url }.
@@ -48,6 +49,8 @@ const photoUrls = new Map();
 const $ = (id) => document.getElementById(id);
 const t = (key, vars) => tr(state.lang, key, vars);
 const today = () => toISODate(new Date());
+// "20 ottobre · 7 giorni fa"
+const dateAgo = (iso, style) => `${formatDate(iso, state.lang, style)} · ${daysAgoLabel(state.lang, iso, today())}`;
 
 // Grouping is recomputed only when state.entries or state.metas is replaced (never mutated in place).
 let dishCache = { entries: null, metas: null, list: [] };
@@ -256,7 +259,7 @@ function enableSwipeToClose(dlg) {
     startY = null;
     const speed = dy / Math.max(1, performance.now() - startT);
     dlg.style.transition = 'transform .2s ease-in';
-    if (dy > 120 || speed > 0.6) {
+    if ((dy > 120 || speed > 0.6) && (!dlg.beforeDismiss || dlg.beforeDismiss())) {
       dlg.style.transform = 'translateY(100%)';
       dlg.classList.add('swipe-closing');
       setTimeout(() => {
@@ -345,6 +348,13 @@ function closeSheet(dlg) {
   setTimeout(finish, 400);
 }
 
+// Closing by the user (back button, swipe, tap outside, Escape): a sheet can intercept it,
+// e.g. the add sheet saves what was written.
+function dismissSheet(dlg) {
+  if (dlg.beforeDismiss && !dlg.beforeDismiss()) return;
+  closeSheet(dlg);
+}
+
 function setPanel(i) {
   state.panel = i;
   [...$('nav').children].forEach((b, j) => (j === i ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
@@ -400,7 +410,7 @@ function renderHome() {
     const order = dailyOrder(dishes, iso);
     const d = order[state.shuffle % order.length];
     const pic = thumb(d, '', true);
-    pic.append(h('div', { class: 'badge', text: t('lastTime', { date: formatDate(d.last, state.lang) }) }));
+    pic.append(h('div', { class: 'badge', text: t('lastTime', { date: dateAgo(d.last) }) }));
     tipBox.append(
       h('div', { class: 'tip-head' },
         h('h2', { class: 'section-label', text: t('todayTip') }),
@@ -438,20 +448,84 @@ function renderHome() {
 
 // ---------- Calendar ----------
 
+// One cooked time as a card. The thumbnail falls back to the dish's photos, so a photo added
+// later from the edit screen also shows here.
+function entryCard(e) {
+  const key = dishKey(e.name);
+  const dish = allDishes().find((x) => x.key === key);
+  const d = { key, photoIds: e.photoIds.length ? e.photoIds : dish ? dish.photoIds : [] };
+  const meta = [e.link ? linkHost(e.link) : null, e.photoIds.length ? t('photoCount', { n: e.photoIds.length }) : null].filter(Boolean).join(' · ');
+  // Press and hold removes this time from the calendar (after confirming).
+  return onLongPress(h('button', { type: 'button', class: 'row-card', onclick: () => openDish(key) },
+    thumb(d), h('div', { class: 'txt' }, h('div', { class: 'title', text: e.name }), meta ? h('div', { class: 'meta', text: meta }) : null),
+    icon('right', 22)), () => removeEntry(e));
+}
+
+function setCalSel(iso) {
+  state.calSel = iso;
+  const d = parseISODate(iso);
+  state.calYear = d.getFullYear();
+  state.calMonth = d.getMonth();
+}
+
 function renderCalendar() {
   const panel = $('panel-calendar');
   const byDate = entriesByDate(state.entries);
   const iso = today();
+  const week = state.calView === 'week';
   const monthIso = toISODate(new Date(state.calYear, state.calMonth, 1));
-  const cells = monthGrid(state.calYear, state.calMonth);
-  const shiftMonth = (n) => {
-    const d = new Date(state.calYear, state.calMonth + n, 1);
-    state.calYear = d.getFullYear();
-    state.calMonth = d.getMonth();
-    state.calSel = iso.startsWith(toISODate(d).slice(0, 8)) ? iso : toISODate(d);
+  const days = weekDays(state.calSel);
+  const shift = (n) => {
+    if (week) {
+      const s = parseISODate(state.calSel);
+      setCalSel(toISODate(new Date(s.getFullYear(), s.getMonth(), s.getDate() + 7 * n)));
+    } else {
+      const d = new Date(state.calYear, state.calMonth + n, 1);
+      setCalSel(iso.startsWith(toISODate(d).slice(0, 8)) ? iso : toISODate(d));
+    }
     renderCalendar();
   };
+  const setView = (v) => {
+    state.calView = v;
+    db.setSetting('calView', v).catch(() => {});
+    renderCalendar();
+  };
+  const title = week
+    ? `${formatDate(days[0], state.lang, 'dayShort')} – ${formatDate(days[6], state.lang, 'dayShort')}`
+    : formatDate(monthIso, state.lang, 'month');
 
+  const head = h('div', { class: 'wrap' },
+    h('p', { class: 'eyebrow', text: t('whatCooked') }),
+    h('div', { class: 'cal-head' },
+      h('h1', { class: 'h2', id: 'cal-title', text: title }),
+      h('div', { class: 'arrows' },
+        h('button', { type: 'button', class: 'icon-btn', 'aria-label': t(week ? 'prevWeek' : 'prevMonth'), onclick: () => shift(-1) }, icon('left', 20, 2.2)),
+        h('button', { type: 'button', class: 'icon-btn', 'aria-label': t(week ? 'nextWeek' : 'nextMonth'), onclick: () => shift(1) }, icon('right', 20, 2.2)),
+      ),
+    ),
+    h('div', { class: 'chip-row view-row', role: 'group', 'aria-label': t('calView') },
+      [['month', 'viewMonth'], ['week', 'viewWeek']].map(([v, key]) =>
+        h('button', { type: 'button', class: 'chip', 'aria-pressed': state.calView === v ? 'true' : 'false', onclick: () => setView(v) }, h('span', { text: t(key) })))),
+  );
+
+  if (week) {
+    // Week agenda: every day of the week with what was cooked, empty days as a short line.
+    panel.replaceChildren(head,
+      h('div', { class: 'wrap week-list' },
+        days.map((c) => {
+          const list = byDate.get(c) || [];
+          return h('div', { class: `week-day${c === iso ? ' today' : ''}` },
+            h('div', { class: 'week-day-head' },
+              h('h2', { class: 'section-label', text: formatDate(c, state.lang, 'weekday') }),
+              h('button', { type: 'button', class: 'icon-btn plain', 'aria-label': `${t('addThisDay')}: ${formatDate(c, state.lang)}`, onclick: () => openAdd({ date: c }) }, icon('plus', 20))),
+            list.length ? list.map(entryCard) : h('div', { class: 'week-empty', text: '—' }));
+        }),
+      ),
+    );
+    return;
+  }
+
+  const cells = monthGrid(state.calYear, state.calMonth);
   const grid = h('div', { class: 'cal-grid' },
     cells.map((c) => {
       if (!c) return h('span', { class: 'day blank', 'aria-hidden': 'true' });
@@ -471,30 +545,12 @@ function renderCalendar() {
   const dayEntries = byDate.get(sel) || [];
   const dayList = h('div', { class: 'day-list' },
     h('h2', { class: 'section-label', text: formatDate(sel, state.lang, 'weekday') }),
-    dayEntries.length
-      ? dayEntries.map((e) => {
-          const d = { key: dishKey(e.name), photoIds: e.photoIds };
-          const meta = [e.link ? linkHost(e.link) : null, e.photoIds.length ? t('photoCount', { n: e.photoIds.length }) : null].filter(Boolean).join(' · ');
-          // Press and hold removes this time from the calendar (after confirming).
-          return onLongPress(h('button', { type: 'button', class: 'row-card', onclick: () => openDish(d.key) },
-            thumb(d), h('div', { class: 'txt' }, h('div', { class: 'title', text: e.name }), meta ? h('div', { class: 'meta', text: meta }) : null),
-            icon('right', 22)), () => removeEntry(e));
-        })
-      : h('div', { class: 'dashed', text: t('nothingThatDay') }),
+    dayEntries.length ? dayEntries.map(entryCard) : h('div', { class: 'dashed', text: t('nothingThatDay') }),
     h('div', {}, h('button', { type: 'button', class: 'chip', onclick: () => openAdd({ date: sel }) }, icon('plus', 16), h('span', { text: t('addThisDay') }))),
   );
 
   panel.replaceChildren(
-    h('div', { class: 'wrap' },
-      h('p', { class: 'eyebrow', text: t('whatCooked') }),
-      h('div', { class: 'cal-head' },
-        h('h1', { class: 'h2', id: 'cal-title', text: formatDate(monthIso, state.lang, 'month') }),
-        h('div', { class: 'arrows' },
-          h('button', { type: 'button', class: 'icon-btn', 'aria-label': t('prevMonth'), onclick: () => shiftMonth(-1) }, icon('left', 20, 2.2)),
-          h('button', { type: 'button', class: 'icon-btn', 'aria-label': t('nextMonth'), onclick: () => shiftMonth(1) }, icon('right', 20, 2.2)),
-        ),
-      ),
-    ),
+    head,
     h('div', { class: 'wrap-tight' },
       h('div', { class: 'cal' }, h('div', { class: 'cal-week', 'aria-hidden': 'true' }, t('weekdaysShort').map((d) => h('span', { text: d }))), grid),
     ),
@@ -549,13 +605,17 @@ function renderBookList() {
   }
   list.replaceChildren(
     ...dishes.map((d) => {
-      const meta = [t('last', { date: formatDate(d.last, state.lang) }), d.link ? t('withLink') : null].filter(Boolean).join(' · ');
-      // Two sibling buttons: the row opens the dish, the counter logs it as cooked today.
+      const meta = [t('last', { date: dateAgo(d.last) }), d.link ? t('withLink') : null].filter(Boolean).join(' · ');
+      const undoable = lastPlainEntry(d);
+      // Sibling buttons: the row opens the dish, the counter logs it as cooked today, − takes one back.
       return h('div', { class: 'row-card book-row' },
         onLongPress(h('button', { type: 'button', class: 'row-main', onclick: () => openDish(d.key) },
           thumb(d),
           h('div', { class: 'txt' }, h('div', { class: 'title', text: d.name }), h('div', { class: 'meta', text: meta }))),
         () => deleteDish(d)),
+        undoable
+          ? h('button', { type: 'button', class: 'minus', 'aria-label': t('minusOneAria', { name: d.name }), onclick: () => removeOne(undoable) }, '−')
+          : null,
         h('button', { type: 'button', class: 'count', 'aria-label': t('addTodayAria', { name: d.name }), onclick: () => cookedToday(d) },
           `${d.count}×`));
     }),
@@ -574,6 +634,27 @@ async function cookedToday(d) {
     run: async () => {
       await db.deleteEntry(entry);
       state.entries = state.entries.filter((x) => x.id !== entry.id);
+      renderAll();
+    },
+  });
+}
+
+// The entry "−" takes back: the most recently added time without photos, never the dish's only one.
+function lastPlainEntry(d) {
+  if (d.count < 2) return null;
+  const plain = d.entries.filter((e) => !e.photoIds.length);
+  return plain.length ? plain.reduce((a, b) => (b.createdAt > a.createdAt ? b : a)) : null;
+}
+
+async function removeOne(entry) {
+  await db.deleteEntry(entry);
+  state.entries = state.entries.filter((x) => x.id !== entry.id);
+  renderAll();
+  toast(t('removedOne', { name: entry.name }), {
+    label: t('undo'),
+    run: async () => {
+      await db.addEntry(entry, []);
+      state.entries = [...state.entries, entry];
       renderAll();
     },
   });
@@ -646,40 +727,59 @@ function renderAdd() {
     h('div', { class: 'sheet-foot' }, save),
   );
 
-  form.addEventListener('submit', async (ev) => {
-    ev.preventDefault();
+  // Changed since the sheet opened (a preset name, link or date alone does not count).
+  const edited = () => name.value !== (preset.name || '') || link.value !== (preset.link || '')
+    || date.value !== (preset.date || today()) || state.pending.length > 0;
+  const askDiscard = () => !edited() || confirm(t('discardConfirm'));
+
+  // Checks the form; returns what to save, or null after showing the error.
+  const collect = () => {
     const n = sanitizeName(name.value);
     err.textContent = n ? '' : t('nameRequired');
     const rawLink = link.value.trim();
     const okLink = rawLink ? safeUrl(rawLink) : null;
     linkErr.textContent = rawLink && !okLink ? t('linkInvalid') : '';
-    if (!n) { name.focus(); return; }
-    if (rawLink && !okLink) { link.focus(); return; }
-    const d = isISODate(date.value) ? date.value : today();
+    if (!n) { name.focus(); return null; }
+    if (rawLink && !okLink) { link.focus(); return null; }
+    // Take the photos now, so reopening the sheet before the save ends cannot drop them.
+    const pending = state.pending;
+    state.pending = [];
+    return { n, d: isISODate(date.value) ? date.value : today(), okLink, pending };
+  };
+
+  const store = async ({ n, d, okLink, pending }) => {
+    const photos = pending.map((p) => ({ id: p.id, blob: p.blob }));
+    const entry = cleanEntry({ id: newId(), name: n, date: d, link: okLink, photoIds: photos.map((p) => p.id), createdAt: Date.now() });
+    await db.addEntry(entry, photos);
+    pending.forEach((p) => photoUrls.set(p.id, p.url));
+    state.entries = [...state.entries, entry];
+    setCalSel(d);
+    renderAll();
+    toast(t('saved'));
+  };
+
+  form.addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const data = collect();
+    if (!data) return;
     save.disabled = true;
     try {
-      const photos = state.pending.map((p) => ({ id: p.id, blob: p.blob }));
-      const entry = cleanEntry({ id: newId(), name: n, date: d, link: okLink, photoIds: photos.map((p) => p.id), createdAt: Date.now() });
-      await db.addEntry(entry, photos);
-      state.pending.forEach((p) => photoUrls.set(p.id, p.url));
-      state.pending = [];
-      state.entries = [...state.entries, entry];
-      state.calSel = d;
-      const dd = parseISODate(d);
-      state.calYear = dd.getFullYear();
-      state.calMonth = dd.getMonth();
+      await store(data);
       closeSheet(sheet);
-      renderAll();
-      toast(t('saved'));
     } finally {
       save.disabled = false;
     }
   });
 
+  // Only the save button saves: every other way of closing asks before discarding changes.
+  sheet.beforeDismiss = askDiscard;
+
   sheet.replaceChildren(
     h('div', { class: 'grab', 'aria-hidden': 'true' }, h('span')),
     h('div', { class: 'sheet-head' },
-      h('button', { type: 'button', class: 'icon-btn plain', 'aria-label': t('close'), onclick: () => closeSheet(sheet) }, icon('close', 22, 2.2)),
+      h('button', { type: 'button', class: 'icon-btn plain', 'aria-label': t('discard'), onclick: () => {
+        if (askDiscard()) closeSheet(sheet);
+      } }, icon('close', 22, 2.2)),
       h('h2', { text: t('sheetTitle') }),
       h('span', { class: 'spacer' }),
     ),
@@ -806,7 +906,8 @@ function renderDish(key) {
   const history = h('div', { class: 'history' },
     d.entries.map((e) =>
       h('div', { class: 'h-row' },
-        h('span', { class: 'h-date', text: formatDate(e.date, state.lang, 'weekday') }),
+        h('span', { class: 'h-date' }, formatDate(e.date, state.lang, 'weekday'),
+          h('span', { class: 'h-ago', text: daysAgoLabel(state.lang, e.date, today()) })),
         h('span', { class: 'h-meta', text: e.photoIds.length ? t('photoCount', { n: e.photoIds.length }) : '' }),
         h('button', { type: 'button', class: 'icon-btn plain', 'aria-label': `${t('deleteEntry')}: ${formatDate(e.date, state.lang)}`, onclick: () => removeEntry(e) }, icon('trash', 20)),
       )),
@@ -829,7 +930,7 @@ function renderDish(key) {
         h('h2', { class: 'h2', text: d.name }),
         h('div', { class: 'chip-row' },
           h('span', { class: 'tag strong', text: cookedLabel(state.lang, d.count) }),
-          h('span', { class: 'tag', text: t('last', { date: formatDate(d.last, state.lang) }) }),
+          h('span', { class: 'tag', text: t('last', { date: dateAgo(d.last) }) }),
         ),
         linkButtons.length ? h('div', { class: 'link-list' }, linkButtons) : null,
         h('h3', { class: 'section-label history-label', text: t('timesYouMade') }),
@@ -891,10 +992,15 @@ function renderEdit() {
   };
   renderKept();
 
+  // One date field per time the dish was cooked.
+  const dateInputs = d.entries.map((e) => ({ e, input: h('input', { type: 'date', value: e.date, required: true, 'aria-label': t('date') }) }));
+  const datesBox = h('div', { class: 'date-edit' }, dateInputs.map(({ input }) => input));
+
   const save = h('button', { type: 'submit', class: 'primary-btn' }, icon('check', 20, 2.4), t('saveChanges'));
   const form = h('form', { novalidate: true },
     h('div', { class: 'form' },
       h('div', { class: 'field' }, h('label', { for: 'e-name', text: t('dish') }), name, nameErr),
+      h('div', { class: 'field' }, h('span', { class: 'label', text: t('dates') }), datesBox),
       h('div', { class: 'field' }, h('span', { class: 'label', text: t('links') }), linkBox, linksErr, h('div', { class: 'chip-row' }, addLinkBtn)),
       h('div', { class: 'field' }, h('span', { class: 'label', text: t('photos') }), kept, ...photoPicker()),
     ),
@@ -921,7 +1027,8 @@ function renderEdit() {
     linksErr.textContent = '';
     save.disabled = true;
     try {
-      await saveEdit(d, n, newLinks);
+      const dates = new Map(dateInputs.map(({ e, input }) => [e.id, isISODate(input.value) ? input.value : e.date]));
+      await saveEdit(d, n, newLinks, dates);
       closeSheet(sheet);
       toast(t('saved'));
     } finally {
@@ -943,13 +1050,14 @@ function renderEdit() {
 
 // Writes an edit: renames the dish's entries, drops removed links and photos from them,
 // and stores the remaining links and the dish-level photos as the dish meta.
-async function saveEdit(d, newName, newLinks) {
+async function saveEdit(d, newName, newLinks, dates) {
   const newKey = dishKey(newName);
   const removedLinks = d.links.filter((l) => !newLinks.includes(l));
   const removedPhotos = d.photoIds.filter((p) => !editing.keep.includes(p));
   const putEntries = d.entries.map((e) => ({
     ...e,
     name: newName,
+    date: dates.get(e.id) || e.date,
     link: removedLinks.includes(e.link) ? null : e.link,
     photoIds: e.photoIds.filter((p) => !removedPhotos.includes(p)),
   }));
@@ -1031,7 +1139,13 @@ async function renderSettings() {
   themeSel.addEventListener('change', () => theme.set(themeSel.value));
 
   const nameIn = h('input', { id: 'f-owner', type: 'text', autocomplete: 'given-name', maxlength: MAX_OWNER_NAME, placeholder: t('namePlaceholder'), value: state.name });
-  nameIn.addEventListener('change', () => saveName(nameIn.value));
+  // Saved while typing: closing the sheet with the back button does not always fire 'change'.
+  let nameTimer = 0;
+  nameIn.addEventListener('input', () => {
+    clearTimeout(nameTimer);
+    nameTimer = setTimeout(() => saveName(nameIn.value), 300);
+  });
+  nameIn.addEventListener('change', () => { clearTimeout(nameTimer); saveName(nameIn.value); });
 
   const importIn = h('input', { type: 'file', accept: 'application/json,.json', class: 'sr-only', tabindex: '-1', 'aria-hidden': 'true' });
   importIn.addEventListener('change', () => importBackup(importIn.files[0]).finally(() => { importIn.value = ''; }));
@@ -1159,6 +1273,7 @@ async function start() {
   applyLang();
   const savedName = await db.getSetting('name', null);
   state.name = savedName || '';
+  state.calView = (await db.getSetting('calView', 'month')) === 'week' ? 'week' : 'month';
   state.entries = await db.getAllEntries();
   state.metas = (await db.getAllDishMetas()).map(cleanDishMeta).filter(Boolean);
   const now = new Date();
@@ -1190,13 +1305,13 @@ async function start() {
     // Escape key / system "cancel": animate instead of closing at once.
     dlg.addEventListener('cancel', (ev) => {
       ev.preventDefault();
-      closeSheet(dlg);
+      dismissSheet(dlg);
     });
     dlg.addEventListener('click', (ev) => {
       if (ev.target !== dlg) return;
       const r = dlg.getBoundingClientRect();
       const inside = ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;
-      if (!inside) closeSheet(dlg);
+      if (!inside) dismissSheet(dlg);
     });
   }
   // Redraw the sun/moon button whenever the theme changes (button, settings or phone setting),
@@ -1233,7 +1348,7 @@ async function start() {
   if (Native) {
     Native.App.addListener('backButton', () => {
       const open = [...document.querySelectorAll('dialog[open]:not(.closing)')];
-      if (open.length) closeSheet(open[open.length - 1]);
+      if (open.length) dismissSheet(open[open.length - 1]);
       else if (state.panel !== 0) goTo(0);
       else Native.App.exitApp();
     });

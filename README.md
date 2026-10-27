@@ -1,10 +1,31 @@
-# Mestolo
+<p align="center">
+  <img src="public/icons/icon-512.png" alt="Mestolo logo" width="128" height="128">
+</p>
 
-*[Leggi in italiano](README.it.md)*
+<h1 align="center">Mestolo</h1>
 
-A personal recipe book. Every day it suggests a dish you have already cooked, keeps a calendar of
-what you cooked and when, and collects every recipe with its link and photos.
-Italian and English, light and dark theme.
+<p align="center"><em>Ladle · the Italian word for the kitchen ladle</em></p>
+
+<p align="center">The private recipe book: what you cooked, when, and an idea for today.</p>
+
+<p align="center">
+  <a href="https://github.com/sbaurizio/Mestolo/releases/latest"><img src="https://img.shields.io/badge/download-APK-FFB59E" alt="Download APK"></a>
+  <img src="https://img.shields.io/badge/Android-3A2D29" alt="Android">
+  <img src="https://img.shields.io/badge/license-GPL--3.0-3A2D29" alt="GPL-3.0">
+</p>
+
+<p align="center">English | <a href="README.it.md">Italiano</a></p>
+
+<p align="center">
+  <img src="docs/screenshots/home.webp" alt="Home with today's idea" width="200">
+  <img src="docs/screenshots/add.webp" alt="Adding a dish" width="200">
+  <img src="docs/screenshots/calendar.webp" alt="Calendar" width="200">
+  <img src="docs/screenshots/book.webp" alt="Recipe book" width="200">
+</p>
+
+Made for mum and grandma, keepers of the family recipes. Mestolo remembers what you cooked so you
+don't have to: a fresh idea every day from dishes you already love, a calendar of what landed on the
+table and when, and every recipe with its link and photos. Italian and English, light and dark theme.
 
 ## Privacy
 

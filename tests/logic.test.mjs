@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   toISODate, isISODate, greetingKey, greetingLines, cleanDishMeta, dailyIndex, dailyOrder, buildBackup, sanitizeName, dishKey, safeUrl, linkHost,
   groupDishes, sortDishes, filterDishes, entriesByDate, monthGrid, cleanEntry, validateBackup,
-  STRINGS, pickLang, tr, cookedLabel, formatDate, MAX_NAME,
+  STRINGS, pickLang, tr, cookedLabel, formatDate, MAX_NAME, weekDays, daysAgoLabel, daysBetween,
 } from '../public/js/logic.js';
 
 const entry = (name, date, extra = {}) => ({ id: 'a'.repeat(8) + date.replace(/-/g, ''), name, date, link: null, photoIds: [], createdAt: 1, ...extra });
@@ -193,4 +193,19 @@ test('language choice and translations', () => {
   assert.equal(cookedLabel('en', 5), 'Cooked 5 times');
   assert.equal(formatDate('2026-10-26', 'it', 'weekday'), 'Lunedì 26 ottobre');
   assert.equal(formatDate('2026-10-26', 'en', 'weekday'), 'Monday 26 October');
+});
+
+test('weekDays returns Monday to Sunday of the week', () => {
+  assert.deepEqual(weekDays('2026-10-29'), ['2026-10-26', '2026-10-27', '2026-10-28', '2026-10-29', '2026-10-30', '2026-10-31', '2026-11-01']);
+  assert.equal(weekDays('2026-10-26')[0], '2026-10-26');
+  assert.equal(weekDays('2026-11-01')[0], '2026-10-26');
+});
+
+test('daysAgoLabel counts whole days, across DST and months', () => {
+  assert.equal(daysAgoLabel('it', '2026-10-27', '2026-10-27'), 'oggi');
+  assert.equal(daysAgoLabel('it', '2026-10-26', '2026-10-27'), 'ieri');
+  assert.equal(daysAgoLabel('it', '2026-10-20', '2026-10-27'), '7 giorni fa');
+  assert.equal(daysAgoLabel('en', '2026-10-24', '2026-11-02'), '9 days ago');
+  assert.equal(daysAgoLabel('it', '2026-10-29', '2026-10-27'), 'tra 2 giorni');
+  assert.equal(daysBetween('2026-03-28', '2026-03-30'), 2);
 });

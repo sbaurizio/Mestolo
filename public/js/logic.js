@@ -183,6 +183,29 @@ export function monthGrid(year, month) {
   return cells;
 }
 
+// The 7 ISO dates (Monday first) of the week containing iso.
+export function weekDays(iso) {
+  const d = parseISODate(iso);
+  const monday = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7));
+  return Array.from({ length: 7 }, (_, i) => toISODate(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i)));
+}
+
+// Whole days from iso to todayIso (positive = in the past).
+export function daysBetween(iso, todayIso) {
+  const a = parseISODate(iso);
+  const b = parseISODate(todayIso);
+  return Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / 86400000);
+}
+
+// "oggi", "ieri", "5 giorni fa", "tra 2 giorni".
+export function daysAgoLabel(lang, iso, todayIso) {
+  const n = daysBetween(iso, todayIso);
+  if (n === 0) return tr(lang, 'dToday');
+  if (n === 1) return tr(lang, 'dYesterday');
+  if (n === -1) return tr(lang, 'dTomorrow');
+  return n > 0 ? tr(lang, 'dAgo', { n }) : tr(lang, 'dIn', { n: -n });
+}
+
 export function newId() {
   const a = new Uint8Array(12);
   globalThis.crypto.getRandomValues(a);
@@ -348,6 +371,22 @@ export const STRINGS = {
     storageSafe: 'Archivio protetto dalla pulizia automatica del browser.',
     storageNotSafe: 'Il browser potrebbe cancellare i dati se manca spazio: fai un backup ogni tanto.',
     swipeHint: 'Scorri per cambiare sezione',
+    dToday: 'oggi',
+    dYesterday: 'ieri',
+    dTomorrow: 'domani',
+    dAgo: '{n} giorni fa',
+    dIn: 'tra {n} giorni',
+    viewMonth: 'Mese',
+    viewWeek: 'Settimana',
+    calView: 'Vista del calendario',
+    prevWeek: 'Settimana precedente',
+    nextWeek: 'Settimana successiva',
+    minusOneAria: "Togli l'ultima volta di {name}",
+    removedOne: '{name}: −1',
+    discard: 'Annulla senza salvare',
+    date: 'Data',
+    discardConfirm: 'Vuoi annullare questo piatto? Non verrà salvato.',
+    dates: "Le volte che l'hai fatto",
   },
   en: {
     appName: 'Mestolo',
@@ -457,6 +496,22 @@ export const STRINGS = {
     storageSafe: "Storage is protected from the browser's automatic cleanup.",
     storageNotSafe: 'The browser might delete data when space runs low: make a backup now and then.',
     swipeHint: 'Swipe to change section',
+    dToday: 'today',
+    dYesterday: 'yesterday',
+    dTomorrow: 'tomorrow',
+    dAgo: '{n} days ago',
+    dIn: 'in {n} days',
+    viewMonth: 'Month',
+    viewWeek: 'Week',
+    calView: 'Calendar view',
+    prevWeek: 'Previous week',
+    nextWeek: 'Next week',
+    minusOneAria: 'Remove the last time you made {name}',
+    removedOne: '{name}: −1',
+    discard: 'Discard without saving',
+    date: 'Date',
+    discardConfirm: 'Discard this dish? It will not be saved.',
+    dates: 'Times you made it',
   },
 };
 
@@ -499,6 +554,8 @@ export function formatDate(iso, lang, style = 'long') {
         ? { weekday: 'short' }
         : style === 'month'
           ? { month: 'long', year: 'numeric' }
+          : style === 'dayShort'
+            ? { day: 'numeric', month: 'short' }
           : { day: 'numeric', month: 'long' };
   const s = new Intl.DateTimeFormat(LOCALES[lang] || LOCALES.it, opts).format(d);
   return s.charAt(0).toUpperCase() + s.slice(1);

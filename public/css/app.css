@@ -251,6 +251,12 @@ button { cursor: pointer; }
 .cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .cal-head .h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cal-head .arrows { display: flex; gap: 4px; }
+.view-row { margin-top: 12px; }
+.week-list { padding-top: 16px; display: flex; flex-direction: column; gap: 14px; }
+.week-day { display: flex; flex-direction: column; gap: 8px; }
+.week-day-head { display: flex; align-items: center; justify-content: space-between; margin: 0 -8px -6px 0; }
+.week-day.today .section-label { color: var(--pri); }
+.week-empty { padding: 0 4px; color: var(--mut); font-size: 14px; }
 
 .cal { margin-top: 20px; padding: 14px 10px 10px; border-radius: 28px; background: var(--s1); }
 .cal-week, .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
@@ -293,6 +299,12 @@ button { cursor: pointer; }
 }
 button.count { border: 0; min-width: 48px; height: 48px; font-size: 16px; flex: none; transition: transform .1s; }
 button.count:active { transform: scale(.92); }
+button.minus {
+  border: 0; width: 40px; height: 40px; flex: none; margin-right: 6px; border-radius: 12px;
+  background: var(--s2); color: var(--on2); font-size: 22px; font-weight: 600; line-height: 1;
+  display: flex; align-items: center; justify-content: center; transition: transform .1s;
+}
+button.minus:active { transform: scale(.92); }
 .hint { margin: 8px 4px 0; font-size: 13px; color: var(--mut); text-align: center; }
 
 .dashed { padding: 18px; border-radius: 24px; border: 1.5px dashed var(--line); font-size: 14px; color: var(--mut); }
@@ -390,7 +402,9 @@ button.count:active { transform: scale(.92); }
 .history { margin-top: 10px; border-radius: 24px; background: var(--s1); overflow: hidden; }
 .history .h-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 6px 6px 18px; min-height: 56px; }
 .history .h-row + .h-row { border-top: 1px solid var(--line2); }
-.history .h-date { font-weight: 600; font-size: 15px; }
+.history .h-date { font-weight: 600; font-size: 15px; display: flex; flex-direction: column; }
+.history .h-ago { font-weight: 400; font-size: 13px; color: var(--mut); }
+.date-edit { display: flex; flex-direction: column; gap: 8px; }
 .history .h-meta { color: var(--mut); font-size: 14px; margin-left: auto; }
 .again {
   height: 64px; padding: 0 24px; border: 0; border-radius: 22px; background: var(--pill); color: var(--pill-ink);

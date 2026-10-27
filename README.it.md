@@ -1,9 +1,31 @@
-# Mestolo
+<p align="center">
+  <img src="public/icons/icon-512.png" alt="Logo di Mestolo" width="128" height="128">
+</p>
 
-*[Read in English](README.md)*
+<h1 align="center">Mestolo</h1>
 
-Un ricettario personale. Ogni giorno suggerisce un piatto già cucinato, tiene un calendario di
-cosa hai cucinato e quando, e raccoglie tutte le ricette con link e foto. In italiano e in inglese, tema chiaro e scuro.
+<p align="center"><em>Ladle · "mestolo" in inglese</em></p>
+
+<p align="center">Il ricettario privato: cosa hai cucinato, quando, e un'idea per oggi.</p>
+
+<p align="center">
+  <a href="https://github.com/sbaurizio/Mestolo/releases/latest"><img src="https://img.shields.io/badge/scarica-APK-FFB59E" alt="Scarica APK"></a>
+  <img src="https://img.shields.io/badge/Android-3A2D29" alt="Android">
+  <img src="https://img.shields.io/badge/license-GPL--3.0-3A2D29" alt="GPL-3.0">
+</p>
+
+<p align="center"><a href="README.md">English</a> | Italiano</p>
+
+<p align="center">
+  <img src="docs/screenshots/home.webp" alt="Home con il consiglio del giorno" width="200">
+  <img src="docs/screenshots/add.webp" alt="Aggiunta di un piatto" width="200">
+  <img src="docs/screenshots/calendar.webp" alt="Calendario" width="200">
+  <img src="docs/screenshots/book.webp" alt="Ricettario" width="200">
+</p>
+
+Fatta per la mamma e la nonna, custodi delle ricette di famiglia. Mestolo si ricorda cosa hai cucinato
+al posto tuo: ogni giorno un'idea nuova tra i piatti che già ami, un calendario di cosa è arrivato in
+tavola e quando, e tutte le ricette con link e foto. In italiano e in inglese, tema chiaro e scuro.
 
 ## Privacy
 
